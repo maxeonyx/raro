@@ -155,13 +155,15 @@ style.
 All of them:
 
 1. **A line is a running total.** Each thing you append acts on *everything before it*, and passes its answer on. There is no precedence, so there is none to remember.
-2. **An operator takes one thing on its right:** a number, some text, a name, or a bracket. If you want more over there, use `( )`. The operators are `+ - * / %`, `== != < > <= >=`, `.`, `as`, `map`, `each` and `if`, which may take an `else` as well.
-3. **A function goes after its argument.** `n - 1 fib` is the `fib` of `n - 1`, and `9 sqrt sqrt` is the `sqrt` of the `sqrt` of 9.
-4. **`{ }` with a `:` or a `,` in it is a map. Any other `{ }` is a function,** and its total starts out as its argument.
-5. **A new line carries on if it starts with an operator or a function's name. Otherwise it starts over.** So does the inside of a `{ }`: `{ + 2 }` adds to its argument, `{ 2 }` ignores it. `;` forgets the total wherever you are.
-6. **`as` names the total and passes it on.** The name works from there on, and inside `{ }` it stays inside. Nothing you've already written changes its meaning.
-7. **When something goes wrong, the rest of the line is skipped.** `try` catches anything that went wrong before it on the line, and makes it an `Error`. Steps after it skip an `Error` too, but the next line gets its turn.
-8. **A minus sign needs its space.** `a - 2` subtracts, `a-2` is a name, and `-2` is a number.
+2. **An operator takes one thing on its right:** a number, some text, a name, or a bracket. If you want more over there, use `( )`: `5 + box.w` looks for the `w` in `5 + box`, so say `5 + (box.w)`. The operators are `+ - * / %`, `== != < > <= >=`, `.`, `as`, `map`, `each`, and `if`, which may take an `else` as well.
+3. **A function goes after its argument.** `n - 1 fib` is the `fib` of `n - 1`, and `9 sqrt sqrt` is the `sqrt` of the `sqrt` of 9. Three come with RARO: `sqrt`, `print`, and `range`, which counts: `{ start: 1, end: 5 } range`.
+4. **`{ }` with a `:` or a `,` straight inside it is a map. Any other `{ }` is a function,** and its total starts out as its argument. `fn foo { + 2 }` is just `{ + 2 } as foo`.
+5. **`[ ]` is a set:** each thing once, in no order. `map` does a function to each thing and makes a set of the answers. `each` does it and gives you back what you had. From a map, they take `{ k, v }` pairs in order of `k`, and `map` makes a map with the same keys.
+6. **A new line carries on if it starts with an operator or a function's name. Otherwise it starts over.** So does the inside of a `{ }`: `{ + 2 }` adds to its argument, `{ 2 }` ignores it. `;` ends a line wherever you are, and forgets the total.
+7. **`as` names the total and passes it on.** Names made inside `{ }` stay inside. Nothing you've already written changes its meaning: a function keeps the names it could see when you wrote it.
+8. **When something goes wrong, the rest of the line is skipped, up to a `try`,** which makes an `Error` of it. The steps after that skip the `Error`, and the next line gets its turn. If the line ends with no `try`, everything stops there.
+9. **A minus sign needs its space.** `a - 2` subtracts, `a-2` is a name, and `-2` is a number.
+10. **Text goes in quotes,** `'like this'`. In `f"hello {name}"` the hole is filled in. `fn"hello {name}"` is a function that fills it in from a map: `{ name: 'you' } fn"hello {name}"`.
 
 ## Trying it out
 

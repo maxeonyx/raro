@@ -20,3 +20,8 @@ true
 { 1: 5, 2: 6, 3: 7 }
 >>> 5 map { + 2 }
 ! `map` goes through a set or a map, and this is a number.
+>>> # map gives you the answers, and each gives you back what you had
+>>> { a: 1 } map { .v + 1 }
+{ a: 2 }
+>>> { a: 1 } each { .v + 1 }
+{ a: 1 }

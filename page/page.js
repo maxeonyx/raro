@@ -82,52 +82,49 @@ function writeTotals() {
   const height = rowHeight()
   const width = ink.clientWidth
   const shown = []
-  let before = { row: -1, right: 0 }
+  let filled = { row: -1, to: 0 }
+
+  const put = (className, words, place, atMost) => {
+    const total = element('span', className, words)
+    totals.append(total)
+    const needs = total.scrollWidth + 2
+    const from = filled.row === place.row ? filled.to + 6 : -3
+    const room = (atMost ?? place.right + 2) - from
+    const wide = Math.min(needs, room)
+    const left = Math.max(from, Math.min(place.right + 2 - wide, width - wide))
+    Object.assign(total.style, { left: `${left}px`, width: `${wide}px`, top: `${(place.row + .7) * height}px` })
+    total.dataset.short = needs > room ? 'yes' : ''
+    filled = { row: place.row, to: left + wide }
+    shown.push(total)
+  }
+
   now.steps.forEach((step, i) => {
     if (step.kind === 'a fault' || step.kind === 'nothing') return
     const place = placeOf(step)
     const later = now.steps[i + 1]
-    const isFirst = !text.slice(0, step.start).split('\n').at(-1).trim() || now.steps[i - 1]?.kind === 'nothing'
     const isLast = !later || text.slice(step.end, later.start).includes('\n')
     const isName = /^as\b/.test(text.slice(step.start))
-    const from = place.row === before.row ? before.right : 0
-    if (!isName && !(isFirst && isLast)) {
-      const total = element('span', '', step.value)
-      total.style.top = `${place.row * height + height / 2 + height / 5}px`
-      totals.append(total)
-      const needs = Math.ceil(total.scrollWidth)
-      const room = place.right - from - 6
-      const wide = Math.min(needs, isLast ? Math.max(room, width - from - 6) : room)
-      const left = Math.max(from + 4, place.right - wide)
-      Object.assign(total.style, { left: `${left}px`, width: `${wide}px` })
-      total.remove()
-      shown.push(total)
-      before = { row: place.row, right: left + wide }
+    const colour = step.kind === 'an Error' ? ' error' : ''
+    if (!isLast || (now.fault && !later)) {
+      if (!isName) put(`total${colour}`, step.value, place)
+      return
     }
-    const waits = now.fault && !later
-    if (isLast && !waits && step.kind !== 'a function') {
-      const answer = element('span', 'answer', `= ${step.value}`)
-      totals.append(answer)
-      const needs = Math.ceil(answer.scrollWidth)
-      const room = width - place.right - 8
-      answer.remove()
-      if (needs <= room || isFirst || isName) {
-        const inline = needs <= room
-        Object.assign(answer.style, {
-          left: inline ? `${place.right + 10}px` : '0',
-          maxWidth: '100%',
-          top: `${place.row * height + (inline ? height * .29 : height * .72)}px`,
-        })
-        shown.push(answer)
-        if (!inline) before = { row: place.row, right: width }
-      }
+    if (step.kind === 'a function') return
+    const answer = element('span', `answer${colour}`, `= ${step.value}`)
+    totals.append(answer)
+    if (answer.scrollWidth + place.right + 12 <= width) {
+      Object.assign(answer.style, { left: `${place.right + 10}px`, top: `${(place.row + .25) * height}px` })
+      shown.push(answer)
+    } else {
+      put(`total last${colour}`, `= ${step.value}`, place, width)
     }
   })
   shown.forEach((total, i) => {
-    const [was, is] = [lastShown[i], total]
-    if (was?.textContent !== is.textContent || was?.className !== is.className) is.classList.add('new')
+    const look = total.className + total.textContent
+    total.classList.toggle('new', look !== lastShown[i])
+    lastShown[i] = look
   })
-  lastShown = shown.map(({ textContent, className }) => ({ textContent, className }))
+  lastShown.length = shown.length
   totals.replaceChildren(...shown)
 }
 
@@ -166,10 +163,8 @@ function writeRemarks() {
     lines.push(speak('waiting', 'Printed:'), element('div', 'printed', printed.join('\n')))
     lines.at(-1).tabIndex = 0
   }
-  const cramped = [...totals.children].some(total => total.scrollWidth > total.clientWidth + 1)
-  if (last?.value && !fault && (cramped || (last.value.length > 24 && !totals.textContent.includes(`= ${last.value}`)))) {
-    lines.push(element('div', 'whole', `= ${last.value}`))
-  }
+  const isShort = [...totals.children].at(-1)?.dataset.short
+  if (last?.value && !fault && isShort) lines.push(element('div', last.kind === 'an Error' ? 'whole error' : 'whole', `= ${last.value}`))
   if (fault) {
     const kind = fault.unfinished ? 'waiting' : 'fault'
     lines.push(speak(kind, fault.message), speak('help', fault.help))
@@ -287,7 +282,7 @@ function open(number) {
   const { title, note, code } = lessons[page]
   $('title').textContent = title
   $('note').innerHTML = note
-  $('turn').textContent = page + 1 < lessons.length ? 'next page →' : 'back to page 1'
+  $('turn').textContent = page + 1 < lessons.length ? 'next →' : 'page 1 →'
   for (const [i, button] of [...document.querySelectorAll('#contents button')].entries()) {
     button.toggleAttribute('aria-current', i === page)
   }

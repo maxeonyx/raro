@@ -62,7 +62,9 @@ main { display: grid; }
 
 #totals { position: absolute; inset: 0; pointer-events: none; }
 #totals span { position: absolute; font-size: 15px; line-height: 2ch; height: 2ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--right); }
-#totals .answer { font-size: 21px; font-weight: 700; background: var(--paper); line-height: 1.7ch; height: auto; }
+#totals .answer, #totals .last { font-weight: 700; }
+#totals .answer { font-size: 21px; }
+#totals .error { color: var(--wrong); }
 #totals .new { animation: arrive .25s ease-out; }
 @keyframes arrive { from { transform: translateY(-9px); opacity: 0; } }
 
@@ -70,7 +72,7 @@ main { display: grid; }
 #remarks > * { background: var(--paper); width: fit-content; max-width: 100%; padding: 1px 6px; margin-left: -6px; overflow-wrap: anywhere; }
 #remarks .whole, #remarks .printed { font: 17px/1.4 Code, monospace; color: var(--right); max-height: 170px; overflow: auto; }
 #remarks .printed { color: var(--ink); border-left: 3px solid var(--square); white-space: pre-wrap; }
-#remarks .fault { color: var(--wrong); }
+#remarks .fault, #remarks .error { color: var(--wrong); }
 #remarks .waiting, #remarks .help { color: var(--pencil); }
 #remarks .help code, #remarks .waiting code { color: var(--ink); }
 #remarks .teacher { color: var(--wrong); }
@@ -80,7 +82,7 @@ main { display: grid; }
 #prompt { color: var(--pencil); }
 #next, .tools { display: flex; flex-wrap: wrap; gap: 8px; }
 #next { min-height: 98px; align-content: flex-start; }
-#next button { font: 18px Code, monospace; min-height: 45px; min-width: 45px; padding: 0 13px; background: var(--ink); color: #fff; border-radius: 6px; max-width: 100%; }
+#next button { font: 18px Code, monospace; min-height: 45px; min-width: 45px; padding: 3px 13px 0; background: var(--ink); color: #fff; border-radius: 6px; max-width: 100%; }
 #next button:active { transform: translateY(2px); }
 .tools button { min-height: 44px; padding: 0 13px; border: 1.5px solid var(--pencil); border-radius: 6px; color: var(--pencil); }
 .tools button:disabled { opacity: .45; cursor: default; }
@@ -98,7 +100,6 @@ main { display: grid; }
 .rules b, .rules em { font-weight: 400; font-style: normal; color: var(--right); }
 .rules p { margin-top: 14px; max-width: 68ch; }
 .rules a { color: inherit; }
-.rules code { white-space: normal; }
 
 @media (min-width: 900px) {
   .cover { grid-template-columns: 440px 1fr; padding: 18px 0; text-align: left; justify-items: start; align-items: center; column-gap: 28px; }

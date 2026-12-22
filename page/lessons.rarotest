@@ -27,7 +27,7 @@
 Error( ... )
 
 # Sets have no order
-# So RARO shuffles them, to stop you relying on one. Type something and watch.
+# So RARO shuffles them, to stop you relying on one. Add anything and watch them jump.
 >>> [ 1, 2, 3, 4, 5 ] map { + 2 }
 [ 7, 4, 5, 6, 3 ]
 
@@ -43,11 +43,22 @@ Error( ... )
 >>> { w: 3, h: 4 } area
 12
 
+# Fill in the blanks
+# `f` fills in the holes now. `fn` makes a function that fills them in later, from a map.
+>>> 1 + 2 as three
+3
+>>> f"{three} blind mice"
+"3 blind mice"
+>>> fn"{who} ate {what}" as gossip
+<function>
+>>> { who: 'Dave', what: 'my chips' } gossip
+"Dave ate my chips"
+
 # Round and round
 # A function can use its own name. This one is Fibonacci.
 >>> fn fib { as n
-... n <= 1 if { n } else {
-... n - 1 fib + (n - 2 fib)
+...   n <= 1 if { n } else {
+...   n - 1 fib + (n - 2 fib)
 ... } }
 <function>
 >>> 10 fib
