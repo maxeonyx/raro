@@ -1,17 +1,14 @@
 # Keep going
-# No B.O.D.M.A.S. Each thing you add acts on everything before it.
 >>> 1 + 2 * 3
 9
 
-# Name it, don't stop
-# `as` names the answer so far, right where you are. No going back to the start of the line.
+# `as` names it
 >>> 1 + 2 as three + 4 as seven
 7
 >>> three + seven
 10
 
 # Functions go after
-# Got a number? Say what to do to it. `{ + 2 }` is a function that hasn't got its number yet.
 >>> 9 sqrt
 3
 >>> { + 2 } as add-two
@@ -19,32 +16,31 @@
 >>> 5 add-two add-two
 9
 
-# Maps, and what if it isn't there?
-# `.` looks inside. If something goes wrong, `try` turns it into an Error you can carry on from.
+# `try` catches it
 >>> { a: 1 }.a try + 2
 3
 >>> { a: 1 }.b try + 2
 Error( ... )
 
 # Sets have no order
-# So RARO shuffles them, to stop you relying on one. Add anything and watch them jump.
+>>> [ 1, 2, 3, 4, 5 ]
+[ 4, 2, 1, 3, 5 ]
 >>> [ 1, 2, 3, 4, 5 ] map { + 2 }
 [ 7, 4, 5, 6, 3 ]
 
-# Order, when you want it
-# Use a map with numbers for names. `map` hands you each pair, as `.k` and `.v`.
->>> { 1: 10, 2: 20, 3: 30 } map { .v + 2 }
+# Maps do
+>>> { 3: 30, 1: 10, 2: 20 }
+{ 1: 10, 2: 20, 3: 30 }
+>>> { 3: 30, 1: 10, 2: 20 } map { .v + 2 }
 { 1: 12, 2: 22, 3: 32 }
 
-# More than one argument
-# There's only ever one, so pass a map and unpack it.
+# One argument? Pass a map
 >>> fn area { as { w, h }; w * h }
 <function>
 >>> { w: 3, h: 4 } area
 12
 
 # Fill in the blanks
-# `f` fills in the holes now. `fn` makes a function that fills them in later, from a map.
 >>> 1 + 2 as three
 3
 >>> f"{three} blind mice"
@@ -54,8 +50,7 @@ Error( ... )
 >>> { who: 'Dave', what: 'my chips' } gossip
 "Dave ate my chips"
 
-# Round and round
-# A function can use its own name. This one is Fibonacci.
+# Functions can call themselves
 >>> fn fib { as n
 ...   n <= 1 if { n } else {
 ...   n - 1 fib + (n - 2 fib)

@@ -180,7 +180,7 @@ A file is a function too. Give it an argument:
 cargo run -- examples/add-five.raro 3
 ```
 
-`cargo test` runs every example in this README, the glossary, `examples/` and `tests/`. `node page/build.js` makes the browser page, `page/dist/index.html`.
+`cargo test` runs every example in this README, the glossary, `examples/` and `tests/`. `node page/build.js` makes the browser page, `page/dist/index.html`, and then `node --test` tries its buttons.
 
 If you're using Nix, the flake also defines a default package and standard Rust checks:
 

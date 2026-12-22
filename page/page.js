@@ -1,3 +1,6 @@
+import { interpreter } from './interpreter.js'
+import { add, offer, rubOut } from './writing.js'
+
 const $ = id => document.getElementById(id)
 const [ink, totals, pen, remarks, next] = ['ink', 'totals', 'pen', 'remarks', 'next'].map($)
 const lessons = JSON.parse($('lessons').textContent)
@@ -6,17 +9,7 @@ const element = (name, className, text = '') => Object.assign(document.createEle
 
 // The interpreter
 
-const module = new WebAssembly.Module(Uint8Array.from(atob($('wasm').textContent), c => c.charCodeAt(0)))
-
-/** A new instance each time, so nothing that goes wrong in one run can reach the next. */
-function run(text) {
-  const { memory, room_for, run, answer } = new WebAssembly.Instance(module, {}).exports
-  const bytes = new TextEncoder().encode(text)
-  const at = room_for(bytes.length)
-  new Uint8Array(memory.buffer, at, bytes.length).set(bytes)
-  const length = run(crypto.getRandomValues(new Uint32Array(1))[0])
-  return JSON.parse(new TextDecoder().decode(new Uint8Array(memory.buffer, answer(), length)))
-}
+const run = interpreter(Uint8Array.from(atob($('wasm').textContent), c => c.charCodeAt(0)))
 
 function runSafely(text) {
   try {
@@ -51,81 +44,81 @@ function writeInk() {
   const cuts = new Set([0, text.length, ...steps.flatMap(step => [step.start, step.end])])
   if (fault) cuts.add(fault.start).add(fault.end)
   const places = [...cuts].sort((a, b) => a - b)
+  let at = 0
   ink.replaceChildren(...places.slice(0, -1).map((start, i) => {
     const end = places[i + 1]
-    const step = steps.find(step => step.start <= start && end <= step.end)
+    while (steps[at]?.end <= start) at++
+    const step = steps[at]?.start <= start ? steps[at] : undefined
     const piece = element('span', '', text.slice(start, end))
-    piece.classList.toggle('name', /^as\b/.test(step ? text.slice(step.start) : ''))
-    piece.classList.toggle('skipped', step?.kind === 'a fault' && steps[steps.indexOf(step) - 1]?.kind === 'a fault')
+    piece.classList.toggle('name', Boolean(step) && /^as\b/.test(text.slice(step.start, step.start + 3)))
+    piece.classList.toggle('skipped', step?.kind === 'a fault' && steps[at - 1]?.kind === 'a fault')
     piece.classList.toggle('fault', Boolean(fault && !fault.unfinished && fault.start <= start && end <= fault.end))
     return piece
   }), '\u200b')
 }
 
-/** Where a step's last letter is on the paper. */
-function placeOf(step) {
-  const range = document.createRange()
-  const at = [...ink.children].find((piece, i, all) => (piece.end = (all[i - 1]?.end ?? 0) + piece.textContent.length) >= step.end)
-  range.selectNodeContents(at)
-  const paper = ink.getBoundingClientRect()
-  const box = [...range.getClientRects()].at(-1)
-  return { left: box.left - paper.left, right: box.right - paper.left, row: Math.round((box.top + box.height / 2 - paper.top) / rowHeight() - .5) }
-}
-
 const rowHeight = () => parseFloat(getComputedStyle(ink).lineHeight)
+
+/** Where each step's last letter is on the paper. */
+function placesOf(steps) {
+  const paper = ink.getBoundingClientRect()
+  const height = rowHeight()
+  const range = document.createRange()
+  const pieceEndingAt = new Map()
+  let end = 0
+  for (const piece of ink.children) pieceEndingAt.set(end += piece.textContent.length, piece)
+  return steps.map(step => {
+    range.selectNodeContents(pieceEndingAt.get(step.end))
+    const box = [...range.getClientRects()].at(-1)
+    return { right: box.right - paper.left, row: Math.round((box.top + box.height / 2 - paper.top) / height - .5) }
+  })
+}
 
 let lastShown = []
 
-/** Under each step, what the line has come to so far. After the last one, the answer. */
+/** On the line below the writing: a small total under each step, and the answer at the far right. */
 function writeTotals() {
   const text = pen.value
+  const { fault } = now
+  // A name still being typed is nobody's name yet, and no reason to take the answer away.
+  const isNaming = Boolean(fault) && fault.end === text.length && fault.message.startsWith('Nothing is called')
+  const steps = isNaming ? now.steps.slice(0, -1) : now.steps
   const height = rowHeight()
   const width = ink.clientWidth
-  const shown = []
-  let filled = { row: -1, to: 0 }
-
-  const put = (className, words, place, atMost) => {
-    const total = element('span', className, words)
-    totals.append(total)
-    const needs = total.scrollWidth + 2
-    const from = filled.row === place.row ? filled.to + 6 : -3
-    const room = (atMost ?? place.right + 2) - from
-    const wide = Math.min(needs, room)
-    const left = Math.max(from, Math.min(place.right + 2 - wide, width - wide))
-    Object.assign(total.style, { left: `${left}px`, width: `${wide}px`, top: `${(place.row + .66) * height}px` })
-    total.dataset.short = needs > room ? 'yes' : ''
-    filled = { row: place.row, to: left + wide }
-    shown.push(total)
-  }
-
-  now.steps.forEach((step, i) => {
-    if (step.kind === 'a fault' || step.kind === 'nothing') return
-    const place = placeOf(step)
-    const later = now.steps[i + 1]
-    const isLast = !later || text.slice(step.end, later.start).includes('\n')
-    const isName = /^as\b/.test(text.slice(step.start))
-    const colour = step.kind === 'an Error' ? ' error' : ''
-    if (!isLast || (now.fault && !later)) {
-      if (!isName) put(`total${colour}`, step.value, place)
-      return
-    }
-    if (step.kind === 'a function') return
-    const answer = element('span', `answer${colour}`, `= ${step.value}`)
-    totals.append(answer)
-    if (answer.scrollWidth + place.right + 12 <= width) {
-      Object.assign(answer.style, { left: `${place.right + 10}px`, top: `${place.row * height}px` })
-      shown.push(answer)
-    } else {
-      put(`total last${colour}`, `= ${step.value}`, place, width)
-    }
+  const places = placesOf(steps)
+  const shown = steps.flatMap((step, i) => {
+    if (step.kind === 'a fault' || step.kind === 'nothing') return []
+    const later = steps[i + 1]
+    const isAnswer = later ? text.slice(step.end, later.start).includes('\n') : !fault || fault.unfinished || isNaming
+    if (isAnswer ? step.kind === 'a function' : /^as\b/.test(text.slice(step.start, step.start + 3))) return []
+    const total = element('span', isAnswer ? 'answer' : 'total', isAnswer ? `= ${step.value}` : step.value)
+    total.classList.toggle('error', step.kind === 'an Error')
+    return [{ total, isAnswer, ...places[i] }]
   })
-  shown.forEach((total, i) => {
+  // Each layout is slow, so write everything, then measure everything.
+  totals.replaceChildren(...shown.map(({ total }) => total))
+  const widths = shown.map(({ total }) => total.scrollWidth + 2)
+  const answerAt = new Map(shown.flatMap(({ isAnswer, row }, i) => (isAnswer ? [[row, width - widths[i]]] : [])))
+
+  let filled = { row: -1, to: 0 }
+  shown.forEach(({ total, isAnswer, right, row }, i) => {
+    if (isAnswer) {
+      total.style.top = `${(row + .75) * height}px`
+      total.dataset.short = widths[i] > width + 2 ? 'yes' : ''
+    } else {
+      const from = filled.row === row ? filled.to + 6 : -3
+      const wide = Math.min(widths[i], right + 2 - from)
+      const left = right + 2 - wide
+      Object.assign(total.style, { left: `${left}px`, width: `${wide}px`, top: `${(row + .66) * height}px` })
+      const isCrumb = wide < widths[i] && wide < 3 * height / 4
+      total.hidden = isCrumb || right + 14 > (answerAt.get(row) ?? Infinity)
+      filled = { row, to: right + 2 }
+    }
     const look = total.className + total.textContent
     total.classList.toggle('new', look !== lastShown[i])
     lastShown[i] = look
   })
   lastShown.length = shown.length
-  totals.replaceChildren(...shown)
 }
 
 const TEACHERS = ['B.O.D.M.A.S.', 'P.E.M.D.A.S.', 'B.I.D.M.A.S.', 'D.A.D.B.O.D.', 'B.E.D.M.A.S.', 'B.A.D.A.S.S.']
@@ -160,19 +153,20 @@ function writeRemarks() {
   const last = steps.at(-1)
   const lines = []
   if (printed.length) {
-    lines.push(speak('waiting', 'Printed:'), element('div', 'printed', printed.join('\n')))
+    lines.push(element('div', 'printed', printed.join('\n')))
     lines.at(-1).tabIndex = 0
   }
   const isShort = [...totals.children].at(-1)?.dataset.short
+  if (last?.value && !fault && !isShort) lines.push(element('p', 'spoken', `= ${last.value}`))
   if (last?.value && !fault && isShort) lines.push(element('div', last.kind === 'an Error' ? 'whole error' : 'whole', `= ${last.value}`))
   if (fault) {
-    const kind = fault.unfinished ? 'waiting' : 'fault'
-    lines.push(speak(kind, fault.message), speak('help', fault.help))
+    if (fault.unfinished) lines.push(speak('waiting', fault.message))
+    else lines.push(speak('fault', fault.message), speak('help', fault.help))
   }
   const school = !fault && schoolSays()
   if (school) {
     const line = speak('teacher', '')
-    line.append(element('span', 'ticks', '✅✅✅ '), `${school.name} would say `, element('s', '', String(school.answer)), ', and go back to do it.')
+    line.append(element('span', 'ticks', '✅✅✅ '), `${school.name} says `, element('s', '', String(school.answer)))
     lines.push(line)
   }
   remarks.replaceChildren(...lines)
@@ -180,49 +174,18 @@ function writeRemarks() {
 
 // What could come next
 
-const BY_KIND = {
-  'a number': ['+ 2', '* 3', 'sqrt', 'as NEW', '> 5', '{ - 1 }'],
-  'some text': ["+ '!'", 'as NEW', 'print'],
-  'a set': ['map { * 2 }', 'map sqrt', 'as NEW', 'each print'],
-  'a map': ['as NEW', 'map { .v * 2 }'],
-  'true or false': ["if { 'yes' } else { 'no' }", 'as NEW'],
-  'a function': ['as NEW'],
-  'an Error': ['as NEW', ';'],
-}
-const TO_START = ['1', '9 sqrt', '[ 1, 2, 3 ]', '{ a: 1, b: 2 }', "'hello'"]
-const NEW_NAMES = ['this', 'that', 'lucky', 'biscuit', 'kiwi', 'jandals']
-
 function offerNext() {
-  const text = pen.value
-  const { steps, names, fault } = now
-  const last = steps.at(-1)
-  const functions = names.filter(name => name.applies).map(({ name }) => name)
-  const values = names.filter(name => !name.applies).map(({ name }) => name)
-  const fresh = !last || last.kind === 'nothing' || /\n\s*$/.test(text)
-  let ideas
-  if (fault?.unfinished) {
-    const closes = fault.message.match(/ends with `(.)`/)
-    const after = fault.message.match(/^`(\w+)/)?.[1]
-    ideas = closes ? [closes[1]]
-      : after === 'as' || after === 'fn' ? NEW_NAMES.slice(0, 3)
-      : ['map', 'each', 'if', 'else'].includes(after) ? ['{ + 2 }', ...functions]
-      : ['2', '10', ...values]
-  } else if (fault) {
-    ideas = last?.kind === 'a fault' ? ['try'] : []
-  } else if (fresh) {
-    ideas = [...values.slice(-3), ...TO_START]
-  } else {
-    const key = last.kind === 'a map' && last.value.match(/^\{ ([\p{L}_][\p{L}\d_-]*):/u)
-    ideas = [...(key ? [`.${key[1]}`] : []), ...(last.kind === 'a number' ? functions.slice(-3) : []), ...BY_KIND[last.kind]]
-  }
-  const newName = NEW_NAMES.find(name => !names.some(taken => taken.name === name)) ?? 'another'
-  next.replaceChildren(...ideas.slice(0, 7).map(idea => {
-    const button = element('button', '', idea.replace('NEW', newName))
+  const ideas = offer(pen.value, now, runSafely)
+  const pressed = document.activeElement
+  const isGoing = next.contains(pressed)
+  next.replaceChildren(...ideas.map(idea => {
+    const button = element('button', '', idea)
     button.type = 'button'
     return button
   }))
-  $('prompt').textContent = fault && !fault.unfinished ? (ideas.length ? 'Catch it, or rub it out:' : 'Rub it out, or fix it:') : fresh ? 'Start with one:' : 'Keep going. Add one:'
-  for (const id of ['rub', 'blank', 'line']) $(id).disabled = !text.trim()
+  for (const id of ['rub', 'blank', 'line']) $(id).disabled = !pen.value.trim()
+  // Keyboards stay where they were, or as near as there is.
+  if (isGoing || pressed.disabled) (next.firstElementChild ?? $('rub')).focus({ preventScroll: true })
 }
 
 /** Changes the end of the writing, and leaves the keyboard as it was. */
@@ -233,20 +196,13 @@ function rewrite(text) {
   look()
 }
 
-const append = more => rewrite(pen.value + (!pen.value || /\s$/.test(pen.value) ? '' : ' ') + more)
-
 next.addEventListener('click', event => {
   const button = event.target.closest('button')
-  if (button) append(button.textContent)
+  if (button) rewrite(add(pen.value, button.textContent, now))
 })
 $('line').addEventListener('click', () => rewrite(`${pen.value.trimEnd()}\n`))
 $('blank').addEventListener('click', () => rewrite(''))
-$('rub').addEventListener('click', () => {
-  const text = pen.value.trimEnd()
-  const last = now.steps.filter(step => step.start < text.length).at(-1)
-  const unread = last && text.slice(last.end).trim()
-  rewrite(text.slice(0, unread ? last.end : last?.start ?? 0).trimEnd())
-})
+$('rub').addEventListener('click', () => rewrite(rubOut(pen.value, now)))
 
 // The writing itself
 
@@ -285,12 +241,10 @@ function finishWriting() {
 function open(number) {
   stopWriting()
   page = number
-  const { title, note, code } = lessons[page]
-  $('title').textContent = title
-  $('note').innerHTML = note
-  $('turn').textContent = page + 1 < lessons.length ? 'next →' : 'page 1 →'
-  for (const [i, button] of [...document.querySelectorAll('#contents button')].entries()) {
-    button.toggleAttribute('aria-current', i === page)
+  const { title, code } = lessons[page]
+  $('title').innerHTML = title
+  for (const [i, button] of [...document.querySelectorAll('#pages button')].entries()) {
+    button.ariaCurrent = i === page ? 'page' : null
   }
   if (still) return rewrite(code)
   const stops = [...new Set(runSafely(code).steps.map(step => step.end))]
@@ -306,18 +260,17 @@ function open(number) {
   writing.timer = setTimeout(step, 350)
 }
 
-$('contents').append(...lessons.map(({ title }, i) => {
-  const item = element('li')
-  const button = element('button', '', title)
+$('pages').prepend(...lessons.map(({ title }, i) => {
+  const button = element('button', '', i + 1)
   button.type = 'button'
-  button.addEventListener('click', () => {
-    open(i)
-    document.querySelector('.book').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'nearest' })
-  })
-  item.append(button)
-  return item
+  button.ariaLabel = `${i + 1}: ${title.replace(/<[^>]+>/g, '')}`
+  button.addEventListener('click', () => open(i))
+  return button
 }))
 $('turn').addEventListener('click', () => open((page + 1) % lessons.length))
 
-addEventListener('resize', () => writeTotals())
+addEventListener('resize', () => {
+  writeTotals()
+  writeRemarks()
+})
 document.fonts.ready.then(() => open(0))

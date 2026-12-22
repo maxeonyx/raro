@@ -31,12 +31,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .label b { color: var(--wrong); font-weight: 400; margin-right: -.3em; }
 .motto { color: #3b2c00; }
 
-main { display: grid; }
-.book, .rules, .contents { background: var(--paper); }
-.lesson { padding: 14px 16px 10px; min-height: 112px; }
+.book { background: var(--paper); }
+.lesson { padding: 12px 16px; }
 .lesson h2 { font-size: 27px; }
-#note { color: var(--pencil); max-width: 80ch; }
-#note code { color: var(--ink); }
 
 /* One character is half a square, and a line of writing is two squares tall:
    the code goes in the upper one, and what it has come to in the lower. */
@@ -62,62 +59,48 @@ main { display: grid; }
 
 #totals { position: absolute; inset: 0; pointer-events: none; }
 #totals span { position: absolute; font-size: 15px; line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--right); }
-#totals .answer, #totals .last { font-weight: 700; }
-#totals .answer { font-size: 21px; line-height: 4ch; }
+#totals .answer { right: 0; max-width: 100%; font-size: inherit; line-height: 2ch; font-weight: 700; }
 #totals .error { color: var(--wrong); }
 #totals .new { animation: arrive .25s ease-out; }
 @keyframes arrive { from { transform: translateY(-9px); opacity: 0; } }
 
-#remarks { font: 20px/1.35 Hand, cursive; min-height: 74px; margin: 6px -1ch 0 0; padding-bottom: 14px; }
+#remarks { position: relative; font: 20px/1.35 Hand, cursive; min-height: 74px; margin: 24px -1ch 0 0; padding-bottom: 14px; }
 #remarks > * { background: var(--paper); width: fit-content; max-width: 100%; padding: 1px 6px; margin-left: -6px; overflow-wrap: anywhere; }
 #remarks .whole, #remarks .printed { font: 17px/1.4 Code, monospace; color: var(--right); max-height: 170px; overflow: auto; }
 #remarks .printed { color: var(--ink); border-left: 3px solid var(--square); white-space: pre-wrap; }
 #remarks .fault, #remarks .error { color: var(--wrong); }
 #remarks .waiting, #remarks .help { color: var(--pencil); }
+#remarks code { white-space: normal; }
 #remarks .help code, #remarks .waiting code { color: var(--ink); }
+#remarks .spoken { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 #remarks .teacher { color: var(--wrong); }
 #remarks .ticks { color: var(--right); }
 
 .desk { padding: 10px 16px 18px; display: grid; gap: 8px; }
-#prompt { color: var(--pencil); }
 #next, .tools { display: flex; flex-wrap: wrap; gap: 8px; }
 #next { min-height: 98px; align-content: flex-start; }
 #next button { font: 18px Code, monospace; min-height: 45px; min-width: 45px; padding: 3px 13px 0; background: var(--ink); color: #fff; border-radius: 6px; max-width: 100%; }
 #next button:active { transform: translateY(2px); }
 .tools button { min-height: 44px; padding: 0 13px; border: 1.5px solid var(--pencil); border-radius: 6px; color: var(--pencil); }
 .tools button:disabled { opacity: .45; cursor: default; }
-#turn { margin-left: auto; color: #2d2200; background: var(--cover); border-color: var(--cover-dark); }
 
-.contents, .rules { padding: 20px 16px; border-top: 6px solid var(--cover); }
-.contents h2, .rules h2 { font-size: 27px; margin-bottom: 8px; }
-.contents ol { list-style: none; padding: 0; counter-reset: page; }
-.contents button { display: flex; gap: 10px; width: 100%; min-height: 44px; align-items: center; text-align: left; border-bottom: 1px solid var(--square); }
-.contents button::before { counter-increment: page; content: counter(page); color: var(--wrong); min-width: 1em; }
-.contents [aria-current] { background: linear-gradient(#f2b70555, #f2b70555); }
-.rules li { margin-bottom: 10px; padding-left: 4px; max-width: 68ch; }
-.rules li::marker { color: var(--wrong); }
-.rules ol { padding-left: 26px; }
-.rules b, .rules em { font-weight: 400; font-style: normal; color: var(--right); }
-.rules p { margin-top: 14px; max-width: 68ch; }
-.rules a { color: inherit; }
+#pages { display: flex; gap: 4px; }
+#pages button { flex: 0 1 44px; min-height: 44px; border-radius: 6px; color: var(--pencil); }
+#pages [aria-current] { background: var(--cover); color: #2d2200; }
+
+footer { padding: 14px 16px; color: #3b2c00; }
+footer a { color: inherit; }
 
 @media (min-width: 900px) {
   .cover { grid-template-columns: 440px 1fr; padding: 18px 0; text-align: left; justify-items: start; align-items: center; column-gap: 28px; }
   .motto { font-size: 23px; }
-  main { grid-template-columns: 1fr 300px; column-gap: 6px; }
-  .contents { border-top: 0; }
-  .rules { grid-column: 1 / -1; padding: 28px 34px; }
-  .rules ol { columns: 2; column-gap: 48px; }
-  .rules li { break-inside: avoid; }
   .paper { font-size: 26px; }
   #totals span { font-size: 18px; }
-  #totals .answer { font-size: 26px; }
   .lesson, .desk { padding-inline: 24px; }
-  .lesson { min-height: 100px; }
   #next { min-height: 45px; }
 }
 @media (hover: hover) {
   #next button:hover { background: #142a70; }
-  .contents button:hover, .tools button:hover:enabled { text-decoration: underline; }
+  .tools button:hover:enabled, #pages button:hover { text-decoration: underline; }
 }
 @media (prefers-reduced-motion: reduce) { #totals .new { animation: none; } }

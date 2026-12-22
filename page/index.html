@@ -20,7 +20,6 @@
   <section class="book" aria-label="Write some RARO">
     <div class="lesson">
       <h2 id="title"></h2>
-      <p id="note"></p>
     </div>
     <div class="paper">
       <div class="writing">
@@ -31,30 +30,20 @@
       <div id="remarks" aria-live="polite"></div>
     </div>
     <div class="desk">
-      <p id="prompt">Keep going. Add one:</p>
       <div id="next"></div>
       <div class="tools">
         <button id="line" type="button">new line</button>
         <button id="rub" type="button">rub out</button>
         <button id="blank" type="button">blank</button>
-        <button id="turn" type="button">next →</button>
       </div>
+      <nav id="pages" aria-label="Pages">
+        <button id="turn" type="button" aria-label="Next page">→</button>
+      </nav>
     </div>
   </section>
-
-  <nav class="contents" aria-label="Pages">
-    <h2>In this book</h2>
-    <ol id="contents"></ol>
-  </nav>
-
-  <section class="rules">
-    <h2>The rules. All of them.</h2>
-    <ol>
-{{RULES}}
-    </ol>
-    <p class="colophon">RARO is an idea of Max Clarke's. The words, the code and the jokes are <a href="https://github.com/maxeonyx/raro">on GitHub</a>.</p>
-  </section>
 </main>
+
+<footer>Max Clarke's idea. <a href="https://github.com/maxeonyx/raro">Rules and code</a></footer>
 
 <script type="application/json" id="lessons">{{LESSONS}}</script>
 <script type="text/plain" id="wasm">{{WASM}}</script>
