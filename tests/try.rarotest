@@ -1,0 +1,19 @@
+>>> { a: 1 }.b
+! There's no `b` in this map.
+>>> # try catches anything before it on the line
+>>> 1 + 'one' * 3 try
+Error( ... )
+>>> { a: 1 }.b try as oops; 5
+5
+>>> oops
+Error( There's no `b` in this map. )
+>>> oops + 1
+Error( ... )
+>>> # but nothing after it, or on the line before
+>>> 1 try + 'one'
+! `+` can't take a number and some text.
+>>> 1 + 'one'; 5 try
+! `+` can't take a number and some text.
+>>> # A fault inside a function is a fault in the line that called it
+>>> 5 { + 'one' } try
+Error( ... )

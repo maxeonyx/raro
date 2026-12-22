@@ -7,4 +7,4 @@ fn fib-rec {
     n - 1 fib-rec + (n - 2 fib-rec)
   }
 }
-10 fib-rec;
+10 fib-rec

@@ -1,0 +1,34 @@
+>>> # A line that starts with an operator or a function's name carries on
+>>> 7
+7
+>>> sqrt * 0 + 16
+16
+>>> sqrt
+4
+>>> # A line that starts with a value starts over
+>>> { + 2 }
+<function>
+>>> 5 { + 2 }
+7
+>>> ;
+>>> + 2
+! There's nothing before this for it to work on.
+>>> # The inside of a { } is the same
+>>> 5 { + 2 }
+7
+>>> 5 { 2 }
+2
+>>> 5 { sqrt; 2 }
+2
+>>> 5 {}
+5
+>>> 5 {; 'hello' }
+"hello"
+>>> # but the inside of ( ) starts from nothing
+>>> 5 + (+ 2)
+! There's nothing before this for it to work on.
+>>> # An operator takes one thing, so a dot looks in everything before it
+>>> { a: 1 } as it; 5 + (it.a)
+6
+>>> 5 + it.a
+! To look inside the map first, use brackets: `+ (it.a)`.

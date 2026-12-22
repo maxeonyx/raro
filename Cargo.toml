@@ -3,7 +3,14 @@ name = "raro"
 version = "0.1.0"
 edition = "2021"
 
-[dependencies]
-aho-corasick = "1.1.3"
-chumsky = "1.0.0-alpha.7"
-clap = { version = "4.5.4", features = ["derive"] }
+[lib]
+crate-type = ["lib", "cdylib"]
+
+[lints.rust]
+unsafe_code = "deny"
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true

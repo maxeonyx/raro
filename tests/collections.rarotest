@@ -1,0 +1,22 @@
+>>> # A set holds each thing once
+>>> [ 1, 1, 2 ]
+[ 2, 1 ]
+>>> [ 1, 2, 3 ] map { * 0 }
+[ 0 ]
+>>> [ 3, 1, 2 ] == [ 1, 2, 3 ]
+true
+>>> [ ]
+[ ]
+>>> # A : or a , makes a map
+>>> {,}
+{,}
+>>> { b: 2, a: 1, 10: 'x', 9: 'y' }
+{ 9: "y", 10: "x", a: 1, b: 2 }
+>>> { 'two words': 2 }.'two words'
+2
+>>> { 1, 2 }
+! A comma makes this a map, and in a map everything has a name.
+>>> { start: 5, end: 7 } range
+{ 1: 5, 2: 6, 3: 7 }
+>>> 5 map { + 2 }
+! `map` goes through a set or a map, and this is a number.

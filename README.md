@@ -142,7 +142,7 @@ If ordering is needed, use a map with numeric keys:
 { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 }
 # map is shown sorted by its keys
 
-# `map` over an ordered set (a `struct`) provides { k: str, v: str } pair structs.
+# `map` over an ordered set (a `struct`) provides { k, v } pair structs.
 >>> ordered map { .v + 2 } # . is simply an operator on the previous expression, implicitly a struct.
 { 1: 3, 2: 4, 3: 5, 4: 6, 5: 7 }
 ```
@@ -150,13 +150,35 @@ If ordering is needed, use a map with numeric keys:
 Ordering is needed much less than you think when programming in a functional
 style.
 
+## The rules
+
+All of them:
+
+1. **A line is a running total.** Each thing you append acts on *everything before it*, and passes its answer on. There is no precedence, so there is none to remember.
+2. **An operator takes one thing on its right:** a number, some text, a name, or a bracket. If you want more over there, use `( )`. The operators are `+ - * / %`, `== != < > <= >=`, `.`, `as`, `map`, `each` and `if`, which may take an `else` as well.
+3. **A function goes after its argument.** `n - 1 fib` is the `fib` of `n - 1`, and `9 sqrt sqrt` is the `sqrt` of the `sqrt` of 9.
+4. **`{ }` with a `:` or a `,` in it is a map. Any other `{ }` is a function,** and its total starts out as its argument.
+5. **A new line carries on if it starts with an operator or a function's name. Otherwise it starts over.** So does the inside of a `{ }`: `{ + 2 }` adds to its argument, `{ 2 }` ignores it. `;` forgets the total wherever you are.
+6. **`as` names the total and passes it on.** The name works from there on, and inside `{ }` it stays inside. Nothing you've already written changes its meaning.
+7. **When something goes wrong, the rest of the line is skipped.** `try` catches anything that went wrong before it on the line, and makes it an `Error`. Steps after it skip an `Error` too, but the next line gets its turn.
+8. **A minus sign needs its space.** `a - 2` subtracts, `a-2` is a name, and `-2` is a number.
+
 ## Trying it out
 
-The current CLI takes a single source file path:
+[Play with it in your browser](https://maxeonyx.com/raro/), or run it here:
 
 ```powershell
-cargo run -- examples/add-five.raro
+cargo run
+cargo run -- examples/fizz-buzz.raro
 ```
+
+A file is a function too. Give it an argument:
+
+```powershell
+cargo run -- examples/add-five.raro 3
+```
+
+`cargo test` runs every example in this README, the glossary, `examples/` and `tests/`. `page/build.sh` makes the browser page.
 
 If you're using Nix, the flake also defines a default package and standard Rust checks:
 

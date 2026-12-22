@@ -1,0 +1,14 @@
+>>> # What you've already written keeps its meaning
+>>> 1 as x; { + x } as add-x; 100 as x; 5 add-x
+6
+>>> # Names made inside { } stay inside
+>>> 5 { as inner } + 1
+6
+>>> inner
+! Nothing is called `inner` yet.
+>>> { a: 1, b: 2 } as { a, b }; a + b
+3
+>>> 1 as map
+! `map` already means something in RARO.
+>>> loop{ 1 }
+! `loop` is only an idea so far. RARO can't do it yet.

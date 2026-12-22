@@ -4,7 +4,7 @@ fn factorial {
   n <= 1 if {
     1
   } else {
-    n 1 - factorial n *
+    n - 1 factorial * n
   }
 }
 5 factorial print;

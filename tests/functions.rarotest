@@ -1,0 +1,26 @@
+>>> 5 > 3 if { 'big' } else { 'small' }
+"big"
+>>> 2 > 3 if { 'big' } else { 'small' }
+"small"
+>>> 2 > 3 if { 'big' }
+false
+>>> 5 if { 1 }
+! `if` wants true or false before it, not a number.
+>>> fn factorial { as n; n <= 1 if { 1 } else { n - 1 factorial * n } }
+<function>
+>>> 5 factorial
+120
+>>> # A call that comes last can go round for ever
+>>> fn count { as n; n == 0 if { 'done' } else { n - 1 count } }
+<function>
+>>> 100000 count
+"done"
+>>> fn deep { + 1 deep + 1 }; 1 deep try
+! 400 functions deep, and still going down.
+>>> # A function starts on a value of its own, so to pass one on, put ; first
+>>> 9 {; sqrt }
+<function>
+>>> f"{1 + 2} and {'text'}"
+"3 and text"
+>>> 5 fn"{+ 1} is one more"
+"6 is one more"

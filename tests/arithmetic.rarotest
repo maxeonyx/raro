@@ -1,0 +1,27 @@
+>>> # A minus sign needs its space
+>>> 5 - 2
+3
+>>> 5 - -2
+7
+>>> -2
+-2
+>>> - 2
+-4
+>>> 0.5 + 0.25 / 3
+0.25
+>>> -7 % 3
+2
+>>> 5 -2
+! `-2` is one number. To subtract, give the minus some room: `- 2`.
+>>> 5 as a; 2 as b; a-b
+! To subtract, give the minus some room: `a - b`.
+>>> 1 / 0
+! Nothing divides by 0.
+>>> 1 + 2 = 3
+! RARO has no `=`. It tells you the answer as you go.
+>>> 1 2
+! This is a number, right after a number, with nothing to join them.
+>>> 10 == 10.0
+true
+>>> 3 * 3 + (4 * 4) sqrt
+5

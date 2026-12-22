@@ -21,7 +21,7 @@
       let
         pkgs = nixpkgs.legacyPackages.${system};
         craneLib = crane.mkLib pkgs;
-        src = craneLib.cleanCargoSource (craneLib.path ./.);
+        src = ./.; # The tests read the documents.
         lib = pkgs.lib;
 
         # Build just deps for caching, especially in CI

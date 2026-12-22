@@ -8,7 +8,7 @@ fn collatz-step {
     n % 2 == 0 if {
       n / 2 collatz-step
     } else {
-      n 3 * + 1 collatz-step
+      n * 3 + 1 collatz-step
     }
   }
 }

@@ -1,0 +1,54 @@
+# Keep going
+# No B.O.D.M.A.S. Each thing you add acts on everything before it.
+>>> 1 + 2 * 3
+9
+
+# Name it, don't stop
+# `as` names the answer so far, right where you are. No going back to the start of the line.
+>>> 1 + 2 as three + 4 as seven
+7
+>>> three + seven
+10
+
+# Functions go after
+# Got a number? Say what to do to it. `{ + 2 }` is a function that hasn't got its number yet.
+>>> 9 sqrt
+3
+>>> { + 2 } as add-two
+<function>
+>>> 5 add-two add-two
+9
+
+# Maps, and what if it isn't there?
+# `.` looks inside. If something goes wrong, `try` turns it into an Error you can carry on from.
+>>> { a: 1 }.a try + 2
+3
+>>> { a: 1 }.b try + 2
+Error( ... )
+
+# Sets have no order
+# So RARO shuffles them, to stop you relying on one. Type something and watch.
+>>> [ 1, 2, 3, 4, 5 ] map { + 2 }
+[ 7, 4, 5, 6, 3 ]
+
+# Order, when you want it
+# Use a map with numbers for names. `map` hands you each pair, as `.k` and `.v`.
+>>> { 1: 10, 2: 20, 3: 30 } map { .v + 2 }
+{ 1: 12, 2: 22, 3: 32 }
+
+# More than one argument
+# There's only ever one, so pass a map and unpack it.
+>>> fn area { as { w, h }; w * h }
+<function>
+>>> { w: 3, h: 4 } area
+12
+
+# Round and round
+# A function can use its own name. This one is Fibonacci.
+>>> fn fib { as n
+... n <= 1 if { n } else {
+... n - 1 fib + (n - 2 fib)
+... } }
+<function>
+>>> 10 fib
+55
