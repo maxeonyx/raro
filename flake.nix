@@ -33,14 +33,14 @@
         {
           checks = {
             clippy = craneLib.cargoClippy {
-              inherit cargoArtifacts;
+              inherit src cargoArtifacts;
               cargoClippyExtraArgs = "--all-targets -- --deny warnings";
             };
             doc = craneLib.cargoDoc {
-              inherit cargoArtifacts;
+              inherit src cargoArtifacts;
             };
             fmt = craneLib.cargoFmt {
-              inherit cargoArtifacts;
+              inherit src;
             };
           };
           packages.default = craneLib.buildPackage {
