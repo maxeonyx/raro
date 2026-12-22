@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>RARO: maths, forwards</title>
+<meta name="description" content="A tiny language you write the way you think: forwards. 1 + 2 * 3 is 9. Type a line and watch it add up.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23f2b705'/%3E%3Crect x='5' y='7' width='22' height='15' fill='%23fff'/%3E%3Ctext x='16' y='19' font-family='Comic Sans MS,sans-serif' font-size='11' font-weight='700' text-anchor='middle' fill='%23223a8f'%3E=9%3C/text%3E%3C/svg%3E">
+<style>{{STYLE}}</style>
+
+<header class="cover">
+  <div class="label">
+    <h1><span>Name</span> RARO</h1>
+    <p><span>Subject</span> <b>R</b>unning <b>Ar</b>ithmetic with <b>O</b>bjects</p>
+  </div>
+  <p class="motto">Return to the intuitive thought patterns of your pre-sullied mind.</p>
+</header>
+
+<main>
+  <section class="book" aria-label="Write some RARO">
+    <div class="lesson">
+      <h2 id="title"></h2>
+      <p id="note"></p>
+    </div>
+    <div class="paper">
+      <div class="writing">
+        <div id="ink" aria-hidden="true"></div>
+        <div id="totals" aria-hidden="true"></div>
+        <textarea id="pen" aria-label="Your RARO" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" rows="1"></textarea>
+      </div>
+      <div id="remarks" aria-live="polite"></div>
+    </div>
+    <div class="desk">
+      <p id="prompt">Keep going. Add one:</p>
+      <div id="next"></div>
+      <div class="tools">
+        <button id="line" type="button">new line</button>
+        <button id="rub" type="button">rub out</button>
+        <button id="blank" type="button">blank page</button>
+        <button id="turn" type="button">next page →</button>
+      </div>
+    </div>
+  </section>
+
+  <nav class="contents" aria-label="Pages">
+    <h2>In this book</h2>
+    <ol id="contents"></ol>
+  </nav>
+
+  <section class="rules">
+    <h2>The rules. All of them.</h2>
+    <ol>
+{{RULES}}
+    </ol>
+    <p>It has <code>sqrt</code>, <code>print</code> and <code>range</code> to start you off. The rest is yours to name.</p>
+    <p class="colophon">RARO is an idea of Max Clarke's. The words, the code and the jokes are <a href="https://github.com/maxeonyx/raro">on GitHub</a>.</p>
+  </section>
+</main>
+
+<script type="application/json" id="lessons">{{LESSONS}}</script>
+<script type="text/plain" id="wasm">{{WASM}}</script>
+<script type="module">{{SCRIPT}}</script>
+</html>
