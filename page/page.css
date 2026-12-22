@@ -35,7 +35,7 @@ main { display: grid; }
 .book, .rules, .contents { background: var(--paper); }
 .lesson { padding: 14px 16px 10px; min-height: 112px; }
 .lesson h2 { font-size: 27px; }
-#note { color: var(--pencil); max-width: 60ch; }
+#note { color: var(--pencil); max-width: 80ch; }
 #note code { color: var(--ink); }
 
 /* One character is half a square, and a line of writing is two squares tall:
@@ -61,14 +61,14 @@ main { display: grid; }
 #ink .fault { text-decoration: underline wavy var(--wrong) 2px; text-underline-offset: 3px; }
 
 #totals { position: absolute; inset: 0; pointer-events: none; }
-#totals span { position: absolute; font-size: 15px; line-height: 2ch; height: 2ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--right); }
+#totals span { position: absolute; font-size: 15px; line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--right); }
 #totals .answer, #totals .last { font-weight: 700; }
-#totals .answer { font-size: 21px; }
+#totals .answer { font-size: 21px; line-height: 4ch; }
 #totals .error { color: var(--wrong); }
 #totals .new { animation: arrive .25s ease-out; }
 @keyframes arrive { from { transform: translateY(-9px); opacity: 0; } }
 
-#remarks { font: 20px/1.35 Hand, cursive; min-height: 74px; margin: 0 -1ch 0 0; padding-bottom: 14px; }
+#remarks { font: 20px/1.35 Hand, cursive; min-height: 74px; margin: 6px -1ch 0 0; padding-bottom: 14px; }
 #remarks > * { background: var(--paper); width: fit-content; max-width: 100%; padding: 1px 6px; margin-left: -6px; overflow-wrap: anywhere; }
 #remarks .whole, #remarks .printed { font: 17px/1.4 Code, monospace; color: var(--right); max-height: 170px; overflow: auto; }
 #remarks .printed { color: var(--ink); border-left: 3px solid var(--square); white-space: pre-wrap; }

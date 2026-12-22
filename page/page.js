@@ -56,7 +56,7 @@ function writeInk() {
     const step = steps.find(step => step.start <= start && end <= step.end)
     const piece = element('span', '', text.slice(start, end))
     piece.classList.toggle('name', /^as\b/.test(step ? text.slice(step.start) : ''))
-    piece.classList.toggle('skipped', step?.kind === 'a fault' && !(fault && fault.start < step.end))
+    piece.classList.toggle('skipped', step?.kind === 'a fault' && steps[steps.indexOf(step) - 1]?.kind === 'a fault')
     piece.classList.toggle('fault', Boolean(fault && !fault.unfinished && fault.start <= start && end <= fault.end))
     return piece
   }), '\u200b')
@@ -92,7 +92,7 @@ function writeTotals() {
     const room = (atMost ?? place.right + 2) - from
     const wide = Math.min(needs, room)
     const left = Math.max(from, Math.min(place.right + 2 - wide, width - wide))
-    Object.assign(total.style, { left: `${left}px`, width: `${wide}px`, top: `${(place.row + .7) * height}px` })
+    Object.assign(total.style, { left: `${left}px`, width: `${wide}px`, top: `${(place.row + .66) * height}px` })
     total.dataset.short = needs > room ? 'yes' : ''
     filled = { row: place.row, to: left + wide }
     shown.push(total)
@@ -113,7 +113,7 @@ function writeTotals() {
     const answer = element('span', `answer${colour}`, `= ${step.value}`)
     totals.append(answer)
     if (answer.scrollWidth + place.right + 12 <= width) {
-      Object.assign(answer.style, { left: `${place.right + 10}px`, top: `${(place.row + .25) * height}px` })
+      Object.assign(answer.style, { left: `${place.right + 10}px`, top: `${place.row * height}px` })
       shown.push(answer)
     } else {
       put(`total last${colour}`, `= ${step.value}`, place, width)
@@ -261,7 +261,13 @@ pen.addEventListener('input', () => {
   }
   look()
 })
-pen.addEventListener('pointerdown', () => finishWriting())
+pen.addEventListener('pointerdown', () => {
+  finishWriting()
+  // Picking up the pen starts from the end, wherever you tapped. After that it goes where you put it.
+  if (document.activeElement !== pen) {
+    pen.addEventListener('click', () => pen.setSelectionRange(pen.value.length, pen.value.length), { once: true })
+  }
+})
 
 let writing = null
 let page = 0
