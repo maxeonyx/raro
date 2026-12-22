@@ -44,6 +44,7 @@ fn report(text: &str, seed: u32) -> String {
     let mut session = Session::new(seed.into());
     let (steps, unread) = session.read(text);
 
+    let places = Places::new(text);
     let printed = RefCell::new(Vec::new());
     let mut shown = Vec::new();
     let result = session.run(
@@ -58,12 +59,23 @@ fn report(text: &str, seed: u32) -> String {
             };
             shown.push(format!(
                 r#"{{{},"kind":{},"value":{}}}"#,
-                place(text, &step.span),
+                places.json(&step.span),
                 quote(kind),
                 quote(&value)
             ));
         },
     );
+    // A fault stops everything after it, and those steps are still on the page.
+    let stopped = steps[shown.len()..].iter().map(|step| {
+        let place = places.json(&step.span);
+        format!(r#"{{{place},"kind":"a fault","value":""}}"#)
+    });
+    shown.extend(stopped);
+    // What can't be read is the first thing to fix, unless it's still being written.
+    let fault = match (unread, result.err()) {
+        (Some(unread), Some(fault)) if unread.kind == Kind::Unfinished => Some(fault),
+        (unread, fault) => unread.or(fault),
+    };
     let names = session.names.iter().map(|(name, value)| {
         let applies = matches!(value, Value::Function(_));
         format!(r#"{{"name":{},"applies":{applies}}}"#, quote(name))
@@ -73,27 +85,44 @@ fn report(text: &str, seed: u32) -> String {
         shown.join(","),
         printed.borrow().join(","),
         names.collect::<Vec<_>>().join(","),
-        match result.err().or(unread) {
-            Some(fault) => fault_json(text, &fault),
+        match fault {
+            Some(fault) => fault_json(&places, &fault),
             None => "null".to_string(),
         }
     )
 }
 
-fn fault_json(text: &str, fault: &Fault) -> String {
+fn fault_json(places: &Places, fault: &Fault) -> String {
     format!(
         r#"{{{},"unfinished":{},"message":{},"help":{}}}"#,
-        place(text, &fault.span),
+        places.json(&fault.span),
         fault.kind == Kind::Unfinished,
         quote(&fault.message),
         quote(&fault.help)
     )
 }
 
-/// JavaScript counts text in UTF-16.
-fn place(text: &str, span: &Span) -> String {
-    let count = |at: usize| text[..at].encode_utf16().count();
-    format!(r#""start":{},"end":{}"#, count(span.start), count(span.end))
+/// Where each byte of the text is for JavaScript, which counts in UTF-16.
+struct Places(Vec<usize>);
+
+impl Places {
+    fn new(text: &str) -> Places {
+        let mut places = Vec::with_capacity(text.len() + 1);
+        let mut at = 0;
+        for letter in text.chars() {
+            places.resize(places.len() + letter.len_utf8(), at);
+            at += letter.len_utf16();
+        }
+        places.push(at);
+        Places(places)
+    }
+
+    fn json(&self, span: &Span) -> String {
+        format!(
+            r#""start":{},"end":{}"#,
+            self.0[span.start], self.0[span.end]
+        )
+    }
 }
 
 fn quote(text: &str) -> String {

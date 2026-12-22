@@ -618,6 +618,10 @@ fn side_by_side(before: &Value, after: &Value, span: &Span) -> Fault {
                 -number.get()
             )
         }
+        _ if matches!(before, Value::Function(_)) => {
+            "A function goes after its argument: `9 sqrt`. To start again, put a `;` before it."
+                .to_string()
+        }
         _ => "Put an operator between them, like `+`. To start again, put a `;` before it."
             .to_string(),
     };

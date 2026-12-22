@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use crate::fault::{Fault, Kind};
+use crate::fault::{Fault, Kind, Span};
 use crate::step::{Act, Form, Line, Operator, Piece, Step, Thing};
 use crate::value::{Key, Number, Value};
 
@@ -38,6 +38,11 @@ pub fn parse(text: &str, start: usize) -> (Vec<Step>, Option<Fault>) {
 /// Letters, digits and `_`, with single dashes inside: `kebab-case`.
 pub fn is_name(text: &str) -> bool {
     name_length(text) == text.len() && !text.is_empty() && !RESERVED.contains(&text)
+}
+
+/// Spaces, and the invisible letters that come along when text is copied.
+fn is_blank(letter: char) -> bool {
+    letter.is_whitespace() || matches!(letter, '\u{200b}' | '\u{2060}' | '\u{feff}')
 }
 
 fn name_length(text: &str) -> usize {
@@ -109,7 +114,7 @@ impl Reader<'_> {
         let start = self.at;
         loop {
             let rest = self.rest();
-            let blank = rest.len() - rest.trim_start().len();
+            let blank = rest.len() - rest.trim_start_matches(is_blank).len();
             let comment = if rest.starts_with('#') {
                 rest.find('\n').unwrap_or(rest.len())
             } else {
@@ -135,10 +140,10 @@ impl Reader<'_> {
         Fault::wrong(start..self.at.max(start + next), message, help)
     }
 
-    fn unfinished(&self, start: usize, message: impl Into<String>, help: &str) -> Fault {
+    fn unfinished(&self, span: Span, message: impl Into<String>, help: &str) -> Fault {
         Fault {
             kind: Kind::Unfinished,
-            ..Fault::wrong(start..self.text.len(), message, help)
+            ..Fault::wrong(span, message, help)
         }
     }
 
@@ -163,7 +168,7 @@ impl Reader<'_> {
 
     fn step(&mut self, opens: bool, steps: &mut Vec<Step>) -> Read<()> {
         let start = self.at;
-        let defines = self.peek_word() == "fn" && !self.rest().starts_with("fn\"");
+        let defines = self.peek_word() == "fn" && !self.rest()[2..].starts_with(['"', '\'']);
         if defines && !opens {
             return Err(self.wrong(
                 start,
@@ -187,11 +192,12 @@ impl Reader<'_> {
     fn definition(&mut self, steps: &mut Vec<Step>) -> Read<()> {
         let start = self.at;
         self.take("fn");
-        let name = self.name("fn")?;
+        let name = self.name(start, "fn")?;
+        let named = self.at;
         self.space();
         if self.rest().is_empty() {
             return Err(self.unfinished(
-                start,
+                start..named,
                 format!("`{name}` needs a body."),
                 "Like this: `fn foo { + 2 }`.",
             ));
@@ -225,7 +231,7 @@ impl Reader<'_> {
         if number_length(self.rest()) == 0 {
             for (symbol, operator) in Operator::ALL {
                 if self.take(symbol) {
-                    return Ok(Act::Operate(operator, self.thing_after(symbol)?));
+                    return Ok(Act::Operate(operator, self.thing_after(start, symbol)?));
                 }
             }
         }
@@ -237,27 +243,34 @@ impl Reader<'_> {
             ));
         }
         if self.take_word("map") {
-            return Ok(Act::Map(self.thing_after("map")?));
+            return Ok(Act::Map(self.thing_after(start, "map")?));
         }
         if self.take_word("each") {
-            return Ok(Act::Each(self.thing_after("each")?));
+            return Ok(Act::Each(self.thing_after(start, "each")?));
         }
         if self.take_word("try") {
             return Ok(Act::Try);
         }
         if self.take_word("as") {
-            self.space();
-            return self.naming();
+            return self.naming(start);
         }
         if self.take_word("if") {
-            let then = self.thing_after("if")?;
+            let then = self.thing_after(start, "if")?;
             let after_then = self.at;
             self.space();
+            let otherwise = self.at;
             if self.take_word("else") {
-                return Ok(Act::If(then, Some(self.thing_after("else")?)));
+                return Ok(Act::If(then, Some(self.thing_after(otherwise, "else")?)));
             }
             self.at = after_then;
             return Ok(Act::If(then, None));
+        }
+        if self.take(":") {
+            return Err(self.wrong(
+                start,
+                "This `:` isn't after a name in a map.",
+                "Like this, with commas between: `{ a: 1, b: 2 }`.",
+            ));
         }
         if self.take_word("else") {
             return Err(self.wrong(
@@ -272,34 +285,38 @@ impl Reader<'_> {
     fn field(&mut self) -> Read<Act> {
         let start = self.at;
         self.take(".");
+        self.space();
         match self.key()? {
             Some(key) => Ok(Act::Field(key)),
             None if self.rest().is_empty() => Err(self.unfinished(
-                start,
+                start..start + 1,
                 "`.` needs the name of the thing you want.",
                 "Like this: `{ a: 1 }.a`.",
             )),
             None => Err(self.wrong(
                 start,
-                "`.` needs a name right after it.",
+                "`.` needs a name on its right.",
                 "Like this: `{ a: 1 }.a`.",
             )),
         }
     }
 
-    fn naming(&mut self) -> Read<Act> {
+    fn naming(&mut self, operator: usize) -> Read<Act> {
+        self.space();
+        let start = self.at;
         if !self.take("{") {
-            return Ok(Act::Name(self.name("as")?));
+            return Ok(Act::Name(self.name(operator, "as")?));
         }
-        let start = self.at - 1;
         let mut names = Vec::new();
         loop {
             self.space();
             if self.take("}") {
                 return Ok(Act::Unpack(names));
             }
-            names.push(self.name("as {")?);
-            self.space();
+            if !self.rest().is_empty() {
+                names.push(self.name(operator, "as {")?);
+                self.space();
+            }
             if self.rest().is_empty() {
                 return Err(self.unclosed(start, "}"));
             }
@@ -313,7 +330,8 @@ impl Reader<'_> {
         }
     }
 
-    fn name(&mut self, after: &str) -> Read<Rc<str>> {
+    /// The name after an operator, which began at `operator`.
+    fn name(&mut self, operator: usize, after: &str) -> Read<Rc<str>> {
         self.space();
         let start = self.at;
         let name: Rc<str> = self.peek_word().into();
@@ -323,7 +341,11 @@ impl Reader<'_> {
         }
         if name.is_empty() && self.rest().is_empty() {
             let message = format!("`{after}` needs a name.");
-            return Err(self.unfinished(start, message, "Any word will do: `7 as lucky`."));
+            return Err(self.unfinished(
+                operator..operator + after.len(),
+                message,
+                "Any word will do: `7 as lucky`.",
+            ));
         }
         let message = if name.is_empty() {
             format!("`{after}` needs a name here.")
@@ -333,18 +355,19 @@ impl Reader<'_> {
         Err(self.wrong(start, message, "Any other word will do: `7 as lucky`."))
     }
 
-    fn thing_after(&mut self, operator: &str) -> Read<Thing> {
+    /// The thing an operator takes. The operator began at `start`.
+    fn thing_after(&mut self, start: usize, operator: &str) -> Read<Thing> {
         self.space();
         let help = match operator {
-            "map" | "each" | "if" | "else" => {
+            "if" | "else" => format!("Give it a function, like `{operator} {{ 'yes' }}`."),
+            "map" | "each" => {
                 format!("Give it a function, like `{operator} {{ + 2 }}`.")
             }
             _ => format!("Give it a number, a name or a bracket, like `{operator} 2`."),
         };
-        let start = self.at;
         if self.rest().is_empty() {
             let message = format!("`{operator}` is waiting for something on its right.");
-            return Err(self.unfinished(start, message, &help));
+            return Err(self.unfinished(start..start + operator.len(), message, &help));
         }
         let starts_a_thing = {
             let rest = self.rest();
@@ -356,7 +379,7 @@ impl Reader<'_> {
         };
         if !starts_a_thing {
             let message = format!("`{operator}` needs something on its right.");
-            return Err(self.wrong(start, message, &help));
+            return Err(self.wrong(self.at, message, &help));
         }
         self.thing()
     }
@@ -381,6 +404,13 @@ impl Reader<'_> {
                         format!("RARO has no use for `{stray}`."),
                         "The operators are + - * / % == != < > <= >=.",
                     ));
+                }
+                "f" | "fn" if self.rest().trim_start_matches(['f', 'n']).starts_with('\'') => {
+                    return Err(self.wrong(
+                        start,
+                        "Only double quotes can have holes to fill.",
+                        "Like this: `f\"hello {name}\"`.",
+                    ))
                 }
                 name => {
                     let name: Rc<str> = name.into();
@@ -435,7 +465,7 @@ impl Reader<'_> {
 
     fn unclosed(&self, start: usize, bracket: &str) -> Fault {
         self.unfinished(
-            start,
+            start..self.text.len(),
             format!("This is still open. It ends with `{bracket}`."),
             "Keep going!",
         )
@@ -559,7 +589,7 @@ impl Reader<'_> {
                 let message = format!("`{key}` needs a value.");
                 let help = "Like this: `{ a: 1, b: 2 }`.";
                 return Err(match self.rest() {
-                    "" => self.unfinished(key_start, message, help),
+                    "" => self.unfinished(key_span, message, help),
                     _ => self.wrong(key_start, message, help),
                 });
             }
@@ -647,7 +677,7 @@ impl Reader<'_> {
         loop {
             let Some(letter) = self.rest().chars().next() else {
                 return Err(self.unfinished(
-                    start,
+                    start..self.text.len(),
                     format!("This text is still open. It ends with `{quote}`."),
                     "Keep going!",
                 ));
@@ -656,6 +686,9 @@ impl Reader<'_> {
                 return Ok(());
             }
             self.at += letter.len_utf8();
+            if letter == '\r' && self.rest().starts_with('\n') {
+                continue; // Windows ends a line with both.
+            }
             if letter != '\\' {
                 words.push(letter);
                 continue;

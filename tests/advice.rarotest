@@ -1,0 +1,14 @@
+>>> # What people try first, and what to tell them
+>>> print 'hello'
+! A function goes after its argument: `9 sqrt`. To start again, put a `;` before it.
+>>> 5 > 3 if
+! Give it a function, like `if { 'yes' }`.
+>>> { a: 1 b: 2 }
+! This `:` isn't after a name in a map.
+>>> 'you' as name; f'hello {name}'
+! Only double quotes can have holes to fill.
+>>> x = 5
+! RARO has no `=`. It tells you the answer as you go.
+>>> # `.` is an operator like the others
+>>> { a: 1 } . a
+1
