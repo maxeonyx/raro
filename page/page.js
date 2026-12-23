@@ -1,213 +1,420 @@
+import { strokesOf } from './hand.js'
 import { interpreter } from './interpreter.js'
-import { add, offer, rubOut } from './writing.js'
+import { START, carry, layout, lettersOf, onePerPlace, reachedIn, stops, withStale } from './layout.js'
+import { add, offer, rubOut, wordsIn } from './offers.js'
 
 const $ = id => document.getElementById(id)
-const [ink, totals, pen, remarks, next] = ['ink', 'totals', 'pen', 'remarks', 'next'].map($)
-const lessons = JSON.parse($('lessons').textContent)
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-const element = (name, className, text = '') => Object.assign(document.createElement(name), { className, textContent: text })
+const [paper, ink, pen, note, offers, spoken, rubber] = ['paper', 'ink', 'pen', 'note', 'offers', 'spoken', 'rubber'].map($)
+const layers = Object.fromEntries(['chosen', 'rules', 'totals', 'letters', 'faults'].map(name => [name, $(name)]))
+const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches
+const hasKeys = matchMedia('(hover: hover) and (pointer: fine)').matches
+
+// The paper is measured in units: a square is 10 of them, and a row is 20.
+
+const UNIT = 10
+const ROW = 20
+/** Squares to the left of the writing, and rows above it. */
+const MARGIN = 3
+const TOP = 1
+
+const xOf = col => (MARGIN + col) * UNIT
+const yOf = row => (TOP + row) * ROW
+
+let square = 20
+let cols = 22
+
+function measure() {
+  square = parseFloat(getComputedStyle(pen).lineHeight) / 2
+  cols = Math.floor(paper.clientWidth / square) - MARGIN
+  $('scale').setAttribute('transform', `scale(${square / UNIT})`)
+}
+
+function place(element, { row, col, top = row * 2 }, squares) {
+  element.style.left = `${(MARGIN + col) * square}px`
+  element.style.top = `${(TOP * 2 + top) * square}px`
+  if (squares !== undefined) element.style.width = `${squares * square}px`
+}
 
 // The interpreter
 
-const run = interpreter(Uint8Array.from(atob($('wasm').textContent), c => c.charCodeAt(0)))
+const runWasm = interpreter(Uint8Array.from(atob($('wasm').textContent), c => c.charCodeAt(0)))
+/** One seed for a visit, so that a set only comes out in a new order when it is a new set. */
+const seed = crypto.getRandomValues(new Uint32Array(1))[0]
 
-function runSafely(text) {
+function run(text) {
   try {
-    return run(text)
+    const result = runWasm(text, seed)
+    return { ...result, steps: onePerPlace(result.steps) }
   } catch (error) {
     // The browser gives a page only so much stack or memory, and some give less than others.
     const message = 'This went too deep, or got too big, for your browser.'
-    const fault = { start: 0, end: 0, unfinished: false, message, help: 'Give it a way to stop, or try something smaller.' }
+    const fault = { start: 0, end: text.length, unfinished: false, message, help: 'Give it a way to stop, or try something smaller.' }
     console.warn(error)
-    return { steps: [], printed: [], names: [], fault }
+    return { steps: [], names: [], fault }
   }
+}
+
+// Drawing
+
+const SVG = 'http://www.w3.org/2000/svg'
+function draw(name, attributes, ...children) {
+  const element = document.createElementNS(SVG, name)
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value)
+  element.append(...children)
+  return element
+}
+
+const wobble = size => ((Math.random() - 0.5) * size).toFixed(3)
+
+/** One letter in its square, written from `from` milliseconds on, for `long`. */
+function letterNode(letter, from, long) {
+  const strokes = strokesOf(letter)
+  const isWritten = from !== undefined && !isStill
+  const marks = strokes.map((d, i) => {
+    const mark = draw('path', { d, pathLength: 1 })
+    if (isWritten) mark.style.cssText = `--from: ${from + (long * i) / strokes.length}ms; --long: ${long / strokes.length}ms`
+    return mark
+  })
+  // No two are quite the same, or it would look printed.
+  const shaky = `translate(${wobble(0.7)} ${wobble(0.7)}) rotate(${wobble(5)} 5 10) scale(${1 + Number(wobble(0.07))} ${1 + Number(wobble(0.06))})`
+  if (marks.length === 0) return draw('text', { x: 5 * Math.min(letter.length, 2), y: 15, class: 'foreign' }, letter)
+  return draw('g', { transform: shaky, class: isWritten ? 'written' : '' }, ...marks)
+}
+
+/** A line of writing, with each letter in its own square. */
+function lineNodes(line, col, row, from, long) {
+  return lettersOf(line).flatMap(({ letter, at }) => {
+    if (/^\s/.test(letter)) return []
+    const start = from === undefined ? undefined : from + at * long
+    return [draw('g', { transform: `translate(${xOf(col + at)} ${yOf(row)})` }, letterNode(letter, start, long * 1.6))]
+  })
+}
+
+/** How long to spend on each of so many letters, so that no line takes for ever. */
+const pace = (count, each, most) => Math.min(each, most / Math.max(count, 1))
+
+let drawnLetters = []
+
+/** Letters that were there already keep their nodes, wherever they are now. */
+function drawLetters({ letters }, { start, end, fault }, delay) {
+  const isSame = (a, b) => a?.letter === b?.letter
+  const old = drawnLetters
+  const most = Math.min(old.length, letters.length)
+  let before = 0
+  while (before < most && isSame(old[before], letters[before])) before++
+  let after = 0
+  while (after < most - before && isSame(old.at(-1 - after), letters.at(-1 - after))) after++
+  for (const { node } of old.slice(before, old.length - after)) node?.remove()
+
+  const added = letters.length - after - before
+  const each = pace(added, 34, 380)
+  drawnLetters = letters.map((letter, i) => {
+    const isOld = i < before || i >= letters.length - after
+    const kept = isOld ? old[i < before ? i : i - letters.length + old.length].node : undefined
+    const node = kept ?? (letter.width === 0 || /^\s/.test(letter.letter)
+      ? undefined
+      : draw('g', {}, letterNode(letter.letter, delay === undefined ? undefined : (i - before) * each, each * 1.6 + 30)))
+    node?.setAttribute('transform', `translate(${xOf(letter.col)} ${yOf(letter.row)})`)
+    node?.classList.toggle('skipped', fault !== null && letter.at >= start && !(letter.at >= fault.start && letter.at < end))
+    return { ...letter, node }
+  })
+  layers.letters.append(...drawnLetters.flatMap(({ node }) => (node !== undefined && node.parentNode === null ? [node] : [])))
+  return delay === undefined ? 0 : added * each
+}
+
+let drawnTotals = []
+
+/** Two strokes, a tiny gap, and then what it comes to. */
+function drawTotals({ totals }, delay) {
+  const old = drawnTotals
+  drawnTotals = totals.map((total, i) => {
+    const same = old[i]
+    const key = JSON.stringify([total.kind, total.lines, total.isFolded])
+    const place = `${total.at} ${total.row}`
+    const isNew = same?.kind !== total.kind || same.at !== total.at
+    let node = same?.key === key ? same.node : undefined
+    if (node === undefined) {
+      const from = delay === undefined ? undefined : delay + (isNew ? 190 : 0)
+      const count = total.lines.join('').length
+      const letters = total.lines.flatMap((line, n) =>
+        total.kind === 'printed'
+          ? [draw('text', { x: xOf(START), y: yOf(n) + 14.5, textLength: Math.max(line.length, 1) * UNIT, class: 'print' }, line)]
+          : lineNodes(line, START, n, from === undefined ? undefined : from + n * 40, pace(count, 30, 260)))
+      if (total.kind === 'total') letters.unshift(draw('g', { transform: `translate(${xOf(0)} ${yOf(0)})` }, letterNode('=', isNew ? delay : undefined, 150)))
+      if (total.isMarked) letters.push(draw('g', { class: 'tick', transform: `translate(${xOf(-2.6)} ${yOf(0) - 1})` }, letterNode('✓', from === undefined ? undefined : from + 420, 260)))
+      node = draw('g', {}, ...letters)
+    }
+    node.setAttribute('transform', `translate(0 ${total.row * ROW})`)
+    node.setAttribute('class', `${total.kind} ${total.isError ? 'error' : ''} ${total.isStale ? 'stale' : ''}`)
+    return { ...total, key, node, place }
+  })
+  const kept = new Set(drawnTotals.map(({ node }) => node))
+  for (const { node } of old) if (!kept.has(node)) node.remove()
+  for (const { node } of drawnTotals) if (node.parentNode === null) layers.totals.append(node)
+}
+
+const widthOf = lines => Math.max(...lines.map(line => line.length)) + START
+/** A finished sum is ruled off with two lines, and a ruler. */
+const ruled = (width, row) => [-1.6, 0.8].map(y => draw('path', { d: `M${xOf(-0.2)} ${yOf(row) + y}H${xOf(width + 0.3)}`, pathLength: 1 }))
+
+function drawRules({ totals }) {
+  const last = totals.at(-1)
+  const over = totals.filter(total => total.isOver && total !== last && !total.isStale)
+  const all = last?.isOver ? [...over, last] : over
+  layers.rules.replaceChildren(...all.flatMap(({ row, lines, isFolded }) => ruled(isFolded ? 3 : widthOf(lines.slice(-1)), row + lines.length + (isFolded ? 1 : 0))))
+}
+
+/** A wavy line under what went wrong, on every row it's on. */
+function drawFault({ letters }, fault) {
+  const rows = Map.groupBy(letters.filter(({ at, width }) => at >= fault?.start && at < fault.end && width > 0), letter => letter.row)
+  layers.faults.replaceChildren(...[...rows].map(([row, found]) => {
+    const [from, to] = [xOf(found[0].col), xOf(found.at(-1).col + found.at(-1).width)]
+    const waves = Math.max(1, Math.round((to - from) / 5))
+    const wave = (to - from) / waves
+    return draw('path', { d: `M${from} ${yOf(row) + 18.4}${`q${wave / 4} -2.6 ${wave / 2} 0t${wave / 2} 0`.repeat(waves)}`, pathLength: 1 })
+  }))
+}
+
+function drawSelection({ letters }) {
+  const { selectionStart: start, selectionEnd: end } = pen
+  const isAny = document.activeElement === pen && start !== end
+  const rows = isAny ? Map.groupBy(letters.filter(({ at }) => at >= start && at < end), letter => letter.row) : new Map()
+  $('selection').replaceChildren(...[...rows].map(([row, found]) => {
+    const [from, to] = [found[0].col, found.at(-1).col + Math.max(found.at(-1).width, 0.5)]
+    return draw('rect', { x: xOf(from), y: yOf(row) + 1, width: (to - from) * UNIT, height: ROW - 2 })
+  }))
 }
 
 // The page
 
-let now = { steps: [], printed: [], names: [], fault: null }
+const NOTHING = { steps: [], names: [], fault: null }
+let now = NOTHING
+let shown = { text: '', stops: [], ...layout('', [], 22) }
+/** Everything met since the page opened, and what was last rubbed out. */
+const seen = new Set()
+let rubbed = []
+let unfolded = new Set()
+let settling
+/** How long the last run took. A slow one waits until the typing stops. */
+let cost = 0
 
-function look() {
-  now = runSafely(pen.value)
-  // `fn foo { … }` is two steps in one place. The last one speaks for both.
-  now.steps = now.steps.filter((step, i) => step.end !== now.steps[i + 1]?.end)
-  writeInk()
-  writeTotals()
-  writeRemarks()
-  offerNext()
+function calculate() {
+  const started = performance.now()
+  now = run(pen.value)
+  cost = performance.now() - started
 }
 
-/** The same letters as the pen's, in the same places, but with a colour for each part. */
-function writeInk() {
+/**
+ * `how` is what changed the writing: `typed`, `tapped`, `keyed` for a button pressed
+ * from the keyboard, or `opened` for none of them.
+ */
+function look(how) {
+  clearTimeout(settling)
   const text = pen.value
-  const { steps, fault } = now
-  const cuts = new Set([0, text.length, ...steps.flatMap(step => [step.start, step.end])])
-  if (fault) cuts.add(fault.start).add(fault.end)
-  const places = [...cuts].sort((a, b) => a - b)
-  let at = 0
-  ink.replaceChildren(...places.slice(0, -1).map((start, i) => {
-    const end = places[i + 1]
-    while (steps[at]?.end <= start) at++
-    const step = steps[at]?.start <= start ? steps[at] : undefined
-    const piece = element('span', '', text.slice(start, end))
-    piece.classList.toggle('name', Boolean(step) && /^as\b/.test(text.slice(step.start, step.start + 3)))
-    piece.classList.toggle('skipped', step?.kind === 'a fault' && steps[at - 1]?.kind === 'a fault')
-    piece.classList.toggle('fault', Boolean(fault && !fault.unfinished && fault.start <= start && end <= fault.end))
-    return piece
-  }), '\u200b')
+  const isWaiting = how === 'typed' && cost > 25
+  if (!isWaiting) calculate()
+  const carried = carry(text, shown)
+  const known = isWaiting ? carried : withStale(now.steps, stops(text, now.steps), carried)
+  shown = { text, stops: known, ...layout(text, known, cols, unfolded) }
+
+  const isButton = how === 'tapped' || how === 'keyed'
+  const writing = drawLetters(shown, { start: Infinity, end: Infinity, fault: null }, how === 'opened' ? undefined : 0)
+  drawTotals(shown, how === 'opened' ? undefined : isButton ? writing + 90 : 0)
+  drawRules(shown)
+  drawFault(shown, null)
+  movePen()
+
+  if (how === 'typed') {
+    note.replaceChildren()
+    offers.replaceChildren()
+    settling = setTimeout(() => {
+      if (isWaiting) look('settled')
+      else settle(0)
+    }, 550)
+  } else settle(how === 'tapped' ? writing + 620 : 0)
+  resize()
 }
 
-const rowHeight = () => parseFloat(getComputedStyle(ink).lineHeight)
-
-/** Where each step's last letter is on the paper. */
-function placesOf(steps) {
-  const paper = ink.getBoundingClientRect()
-  const height = rowHeight()
-  const range = document.createRange()
-  const pieceEndingAt = new Map()
-  let end = 0
-  for (const piece of ink.children) pieceEndingAt.set(end += piece.textContent.length, piece)
-  return steps.map(step => {
-    range.selectNodeContents(pieceEndingAt.get(step.end))
-    const box = [...range.getClientRects()].at(-1)
-    return { right: box.right - paper.left, row: Math.round((box.top + box.height / 2 - paper.top) / height - .5) }
-  })
-}
-
-let lastShown = []
-
-/** On the line below the writing: a small total under each step, and the answer at the far right. */
-function writeTotals() {
+/** What can wait until you've stopped writing: what went wrong, and what could come next. */
+function settle(delay) {
   const text = pen.value
-  const { fault } = now
-  // A name still being typed is nobody's name yet, and no reason to take the answer away.
-  const isNaming = Boolean(fault) && fault.end === text.length && fault.message.startsWith('Nothing is called')
-  const steps = isNaming ? now.steps.slice(0, -1) : now.steps
-  const height = rowHeight()
-  const width = ink.clientWidth
-  const places = placesOf(steps)
-  const shown = steps.flatMap((step, i) => {
-    if (step.kind === 'a fault' || step.kind === 'nothing') return []
-    const later = steps[i + 1]
-    const isAnswer = later ? text.slice(step.end, later.start).includes('\n') : !fault || fault.unfinished || isNaming
-    if (isAnswer ? step.kind === 'a function' : /^as\b/.test(text.slice(step.start, step.start + 3))) return []
-    const total = element('span', isAnswer ? 'answer' : 'total', isAnswer ? `= ${step.value}` : step.value)
-    total.classList.toggle('error', step.kind === 'an Error')
-    return [{ total, isAnswer, ...places[i] }]
-  })
-  // Each layout is slow, so write everything, then measure everything.
-  totals.replaceChildren(...shown.map(({ total }) => total))
-  const widths = shown.map(({ total }) => total.scrollWidth + 2)
-  const answerAt = new Map(shown.flatMap(({ isAnswer, row }, i) => (isAnswer ? [[row, width - widths[i]]] : [])))
+  const { fault, steps } = now
+  for (const word of wordsIn(text)) seen.add(word)
+  const isWrong = fault !== null && !fault.unfinished
 
-  let filled = { row: -1, to: 0 }
-  shown.forEach(({ total, isAnswer, right, row }, i) => {
-    if (isAnswer) {
-      total.style.top = `${(row + .75) * height}px`
-      total.dataset.short = widths[i] > width + 2 ? 'yes' : ''
-    } else {
-      const from = filled.row === row ? filled.to + 6 : -3
-      const wide = Math.min(widths[i], right + 2 - from)
-      const left = right + 2 - wide
-      Object.assign(total.style, { left: `${left}px`, width: `${wide}px`, top: `${(row + .66) * height}px` })
-      const isCrumb = wide < widths[i] && wide < 3 * height / 4
-      total.hidden = isCrumb || right + 14 > (answerAt.get(row) ?? Infinity)
-      filled = { row, to: right + 2 }
-    }
-    const look = total.className + total.textContent
-    total.classList.toggle('new', look !== lastShown[i])
-    lastShown[i] = look
-  })
-  lastShown.length = shown.length
-}
-
-const TEACHERS = ['B.O.D.M.A.S.', 'P.E.M.D.A.S.', 'B.I.D.M.A.S.', 'D.A.D.B.O.D.', 'B.E.D.M.A.S.', 'B.A.D.A.S.S.']
-
-/** What school would say to the last line, when it's plain sums and school says something else. */
-function schoolSays() {
-  const sum = pen.value.trimEnd().split('\n').at(-1)
-  if (!/^\d+(\.\d+)?( [-+*/%] \d+(\.\d+)?)+$/.test(sum)) return
-  const [first, ...rest] = sum.split(' ')
-  const terms = [Number(first)]
-  for (let i = 0; i < rest.length; i += 2) {
-    const [sign, number] = [rest[i], Number(rest[i + 1])]
-    if (sign === '+') terms.push(number)
-    else if (sign === '-') terms.push(-number)
-    else if (sign === '*') terms.push(terms.pop() * number)
-    else if (sign === '/') terms.push(terms.pop() / number)
-    else terms.push(terms.pop() % number)
+  if (isWrong) {
+    const from = Math.min(fault.start, steps.find(step => step.start >= reachedIn(steps))?.start ?? Infinity)
+    drawLetters(shown, { start: from, end: fault.end, fault }, undefined)
   }
-  const answer = terms.reduce((a, b) => a + b)
-  if (answer !== Number(now.steps.at(-1)?.value)) return { answer, name: TEACHERS[(rest.length / 2) % TEACHERS.length] }
+  drawFault(shown, isWrong ? fault : null)
+  writeOffers(offer(text, now, run, { seen, rubbed }), delay)
+
+  const [message, help] = isWrong ? [speak('', fault.message), speak('help', fault.help)] : []
+  note.replaceChildren(...(isWrong ? [message, help] : []))
+  note.style.setProperty('--delay', `${Math.max(0, delay - 420)}ms`)
+  const under = Math.max(shown.rows * 2, ...[...offers.children].map(button => Number(button.dataset.bottom)))
+  place(note, { col: START, top: isWrong ? under : 0 })
+
+  const last = steps.at(-1)
+  const isOwn = shown.totals.at(-1)?.at !== text.length
+  spoken.textContent = isWrong ? `${fault.message} ${fault.help}` : last === undefined || isOwn ? '' : `= ${last.value}`
+  resize()
 }
 
-/** Text with `code` in it. */
+/** Text with \`code\` in it. */
 function speak(className, text) {
-  const line = element('p', className)
-  line.append(...text.split('`').map((part, i) => (i % 2 ? element('code', '', part) : part)))
+  const line = Object.assign(document.createElement('p'), { className })
+  line.append(...text.split('`').map((part, i) => (i % 2 === 1 ? Object.assign(document.createElement('code'), { textContent: part }) : part)))
   return line
 }
 
-function writeRemarks() {
-  const { steps, printed, fault } = now
-  const last = steps.at(-1)
-  const lines = []
-  if (printed.length) {
-    lines.push(element('div', 'printed', printed.join('\n')))
-    lines.at(-1).tabIndex = 0
-  }
-  const isShort = [...totals.children].at(-1)?.dataset.short
-  if (last?.value && !fault && !isShort) lines.push(element('p', 'spoken', `= ${last.value}`))
-  if (last?.value && !fault && isShort) lines.push(element('div', last.kind === 'an Error' ? 'whole error' : 'whole', `= ${last.value}`))
-  if (fault) {
-    if (fault.unfinished) lines.push(speak('waiting', fault.message))
-    else lines.push(speak('fault', fault.message), speak('help', fault.help))
-  }
-  const school = !fault && schoolSays()
-  if (school) {
-    const line = speak('teacher', '')
-    line.append(element('span', 'ticks', '✅✅✅ '), `${school.name} says `, element('s', '', String(school.answer)))
-    lines.push(line)
-  }
-  remarks.replaceChildren(...lines)
+function button(className, label, { row, col, top }, width, height, press) {
+  const button = Object.assign(document.createElement('button'), { className, type: 'button', ariaLabel: label })
+  place(button, { row, col, top }, width)
+  button.style.height = `${height * square}px`
+  button.dataset.bottom = (top ?? row * 2) + height
+  button.addEventListener('click', event => press(event.detail === 0 ? 'keyed' : 'tapped'))
+  return button
 }
 
-// What could come next
-
-function offerNext() {
-  const ideas = offer(pen.value, now, runSafely)
-  const pressed = document.activeElement
-  const isGoing = next.contains(pressed)
-  next.replaceChildren(...ideas.map(idea => {
-    const button = element('button', '', idea)
-    button.type = 'button'
-    return button
-  }))
-  for (const id of ['rub', 'blank', 'line']) $(id).disabled = !pen.value.trim()
-  // Keyboards stay where they were, or as near as there is.
-  if (isGoing || pressed.disabled) (next.firstElementChild ?? $('rub')).focus({ preventScroll: true })
+/** Each is drawn just where it would be written, or straight below when that is taken. */
+function writeOffers(ideas, delay) {
+  const text = pen.value
+  const hadFocus = offers.contains(document.activeElement)
+  const last = shown.totals.at(-1)
+  const isEnd = last?.at === text.length
+  let free = shown.rows * 2 - 2
+  const buttons = ideas.map((idea, i) => {
+    const whole = add(text, idea, now)
+    const { letters } = layout(whole, shown.stops, cols, unfolded)
+    const mine = letters.filter(({ at, width }) => at >= whole.length - idea.trimStart().length && width > 0)
+    const rows = mine.map(letter => letter.row)
+    const [first, end] = [Math.min(...rows), Math.max(...rows)]
+    const isNewSum = idea.startsWith('\n')
+    // The first is where the pen is, and the others keep clear of it and of each other.
+    const top = i === 0 && !isNewSum ? first * 2 : Math.max(first * 2, free + (isNewSum && i === 0 ? 3 : 0))
+    free = top + (end - first + 1) * 2 + 1
+    const from = Math.min(...mine.map(letter => letter.col))
+    const width = Math.max(...mine.map(letter => letter.col + letter.width)) - from
+    const made = button('offer', idea.trim(), { col: from - 0.5, top: top - 0.5 }, width + 1, (end - first + 1) * 2 + 1, how => {
+      chosen(made, (first * 2 - top) * square)
+      write(whole, how)
+    })
+    const picture = draw('svg', { 'aria-hidden': 'true' }, draw('g', { transform: `scale(${square / UNIT})` }, ...mine.map(({ letter, row, col }) =>
+      draw('g', { transform: `translate(${(col - from + 0.5) * UNIT} ${(row - first) * ROW + 5})` }, letterNode(letter)))))
+    made.append(picture)
+    return made
+  })
+  if (isEnd && now.fault === null && !last.isOver) {
+    const width = last.isFolded ? 3 : widthOf(last.lines.slice(-1))
+    const rule = button('offer rule', 'Start a new sum', { col: -0.5, top: shown.rows * 2 - 0.75 }, width + 0.5, 2.75, how => write(`${text}\n`, how))
+    rule.append(draw('svg', { 'aria-hidden': 'true' }, draw('g', { transform: `scale(${square / UNIT})` },
+      ...[5.9, 8.3].map(y => draw('path', { d: `M3 ${y}H${width * UNIT + 5}` })))))
+    buttons.push(rule)
+  }
+  for (const total of shown.totals.filter(total => total.isFolded && !total.isStale)) {
+    const more = button('offer', 'Show the rest', { col: START - 0.5, top: (total.row + total.lines.length) * 2 - 0.5 }, 3, 3, () => {
+      unfolded.add(total.at)
+      look('opened')
+    })
+    more.append(draw('svg', { 'aria-hidden': 'true' }, draw('g', { transform: `translate(${square / 2} ${square / 2}) scale(${square / UNIT})` }, letterNode('…'))))
+    more.classList.add('more')
+    buttons.push(more)
+  }
+  offers.style.setProperty('--delay', `${delay}ms`)
+  // What can't be seen yet can't be focused either.
+  offers.classList.toggle('ready', hadFocus)
+  // Nothing can be pressed before it can be seen, or a quick double tap would write twice.
+  offers.replaceChildren(...buttons)
+  if (hadFocus) (offers.firstElementChild ?? pen).focus({ preventScroll: true })
+  showOffers()
 }
 
-/** Changes the end of the writing, and leaves the keyboard as it was. */
-function rewrite(text) {
-  stopWriting()
-  pen.value = text
+/** The faint writing stays a moment, while the dark goes over it. */
+function chosen(made, rise) {
+  if (isStill) return
+  const ghost = made.cloneNode(true)
+  ghost.className = 'offer ghost'
+  $('ghosts').replaceChildren(ghost)
+  requestAnimationFrame(() => { ghost.style.transform = `translateY(${rise}px)` })
+  setTimeout(() => ghost.remove(), 420)
+}
+
+/** They follow the end of the writing, so they're only shown to somebody who is there. */
+function showOffers() {
+  offers.hidden = document.activeElement === pen && pen.selectionStart !== pen.value.length
+}
+
+function resize() {
+  const bottoms = [...offers.children].map(button => Number(button.dataset.bottom))
+  const bottom = Math.max(shown.rows * 2, ...bottoms) + TOP * 2
+  $('sheet').style.height = `${Math.max(bottom * square, note.offsetTop + note.offsetHeight) + 6 * square}px`
+  ink.setAttribute('height', bottom * square + 2 * square)
+  rubber.hidden = pen.value === ''
+}
+
+/** Changes the writing, and leaves the keyboard up or down as it was. */
+function write(text, how) {
+  if (how !== 'opened') rubbed = []
+  unfolded = new Set()
+  const isSelected = document.activeElement === pen
+  // This way the browser's own undo knows about it.
+  if (isSelected) pen.select()
+  if (!isSelected || text === '' || !document.execCommand('insertText', false, text)) pen.value = text
   pen.setSelectionRange(text.length, text.length)
-  look()
+  look(how)
+  follow()
 }
 
-next.addEventListener('click', event => {
-  const button = event.target.closest('button')
-  if (button) rewrite(add(pen.value, button.textContent, now))
-})
-$('line').addEventListener('click', () => rewrite(`${pen.value.trimEnd()}\n`))
-$('blank').addEventListener('click', () => rewrite(''))
-$('rub').addEventListener('click', () => rewrite(rubOut(pen.value, now)))
+/** Keeps the end of the writing, and what could come next, in sight. The paper moves a row at a time. */
+function follow() {
+  const view = window.visualViewport
+  const row = shown.pens[pen.selectionEnd].row
+  const top = paper.getBoundingClientRect().top + (TOP + row) * 2 * square
+  const isAtEnd = pen.selectionEnd === pen.value.length
+  const need = isAtEnd ? Math.max((shown.rows - row) * 2, 4) + 8 : 4
+  const over = top + need * square - (view.offsetTop + view.height)
+  const under = view.offsetTop + 2 * square - top
+  const by = over > 0 ? Math.min(over, -under) : under > 0 ? -under : 0
+  const rowHeight = 2 * square
+  if (by !== 0) scrollBy({ top: Math.sign(by) * Math.ceil(Math.abs(by) / rowHeight) * rowHeight, behavior: isStill ? 'instant' : 'smooth' })
+}
 
-// The writing itself
+// The pen. The writing is a real text box, slid under the paper so that its own
+// caret stands where the next letter will be drawn.
+
+function movePen() {
+  const at = pen.selectionDirection === 'backward' ? pen.selectionStart : pen.selectionEnd
+  const before = pen.value.slice(0, at)
+  const { row, col } = shown.pens[at] ?? shown.pens.at(-1)
+  const line = before.length - before.lastIndexOf('\n') - 1
+  const lines = pen.value.split('\n')
+  pen.style.width = `${Math.max(...lines.map(line => line.length), 1) * square + 20 * square}px`
+  pen.style.height = `${(lines.length + 1) * 2 * square}px`
+  const x = (MARGIN + col - line) * square
+  const y = (TOP + row - before.split('\n').length + 1) * 2 * square
+  pen.style.transform = `translate(${x}px, ${y}px)`
+  drawSelection(shown)
+}
+
+/** The place in the text nearest to a point on the screen. */
+function placeAt(event) {
+  const box = paper.getBoundingClientRect()
+  const row = (event.clientY - box.top) / square / 2 - TOP - 0.5
+  const col = (event.clientX - box.left) / square - MARGIN
+  return nearest(row, col)
+}
+
+function nearest(row, col) {
+  let best = { far: Infinity, at: 0 }
+  shown.pens.forEach((pen, at) => {
+    const far = Math.abs(pen.row - row) * 1000 + Math.abs(pen.col - col)
+    if (far < best.far) best = { far, at }
+  })
+  return best.at
+}
 
 pen.addEventListener('input', () => {
-  stopWriting()
   // Phones like to curl the quotes.
   const straight = pen.value.replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
   if (straight !== pen.value) {
@@ -215,62 +422,135 @@ pen.addEventListener('input', () => {
     pen.value = straight
     pen.setSelectionRange(selectionStart, selectionEnd)
   }
-  look()
-})
-pen.addEventListener('pointerdown', () => {
-  finishWriting()
-  // Picking up the pen starts from the end, wherever you tapped. After that it goes where you put it.
-  if (document.activeElement !== pen) {
-    pen.addEventListener('click', () => pen.setSelectionRange(pen.value.length, pen.value.length), { once: true })
-  }
+  rubbed = []
+  unfolded = new Set()
+  if (pen.value === shown.text) return
+  look('typed')
+  follow()
 })
 
-let writing = null
-let page = 0
-
-function stopWriting() {
-  clearTimeout(writing?.timer)
-  writing = null
-}
-
-function finishWriting() {
-  if (writing) rewrite(writing.code)
-}
-
-/** Writes a page's lines out a step at a time, so you see each total arrive. */
-function open(number) {
-  stopWriting()
-  page = number
-  const { title, code } = lessons[page]
-  $('title').innerHTML = title
-  for (const [i, button] of [...document.querySelectorAll('#pages button')].entries()) {
-    button.ariaCurrent = i === page ? 'page' : null
-  }
-  if (still) return rewrite(code)
-  const stops = [...new Set(runSafely(code).steps.map(step => step.end))]
-  writing = { code, timer: 0 }
-  pen.value = ''
-  look()
-  const step = () => {
-    pen.value = code.slice(0, stops.shift())
-    look()
-    if (stops.length) writing.timer = setTimeout(step, 750)
-    else stopWriting()
-  }
-  writing.timer = setTimeout(step, 350)
-}
-
-$('pages').prepend(...lessons.map(({ title }, i) => {
-  const button = element('button', '', i + 1)
-  button.type = 'button'
-  button.ariaLabel = `${i + 1}: ${title.replace(/<[^>]+>/g, '')}`
-  button.addEventListener('click', () => open(i))
-  return button
-}))
-$('turn').addEventListener('click', () => open((page + 1) % lessons.length))
-
-addEventListener('resize', () => {
-  writeTotals()
-  writeRemarks()
+document.addEventListener('selectionchange', () => {
+  if (document.activeElement !== pen || pen.value !== shown.text) return
+  movePen()
+  showOffers()
 })
-document.fonts.ready.then(() => open(0))
+for (const event of ['focus', 'blur']) pen.addEventListener(event, () => { movePen(); showOffers() })
+
+pen.addEventListener('keydown', event => {
+  const { selectionStart, selectionEnd, value } = pen
+  const isAtEnd = selectionStart === value.length
+  const at = pen.selectionDirection === 'backward' ? selectionStart : selectionEnd
+  const go = to => {
+    event.preventDefault()
+    if (!event.shiftKey) return pen.setSelectionRange(to, to)
+    const fixed = pen.selectionDirection === 'backward' ? selectionEnd : selectionStart
+    pen.setSelectionRange(Math.min(fixed, to), Math.max(fixed, to), to < fixed ? 'backward' : 'forward')
+  }
+  if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
+  const { row, col } = shown.pens[at]
+  const rows = [...new Set(shown.pens.filter(pen => pen !== undefined).map(pen => pen.row))]
+  // The faint writing is where the pen would go next, so going there writes it.
+  if (event.key === 'ArrowRight' && isAtEnd && !event.shiftKey && !event.repeat) offers.querySelector('.offer:not(.rule)')?.click()
+  if (event.key === 'ArrowDown') {
+    const next = rows.find(other => other > row)
+    if (next !== undefined) go(nearest(next, col))
+    else if (isAtEnd && !event.shiftKey && !event.repeat) {
+      event.preventDefault()
+      offers.firstElementChild?.focus()
+    } else go(value.length)
+  }
+  if (event.key === 'ArrowUp') go(row === rows[0] ? 0 : nearest(rows.findLast(other => other < row), col))
+  if (event.key === 'Home') go(nearest(row, 0))
+  if (event.key === 'End') go(shown.pens.findLastIndex(pen => pen?.row === row))
+})
+
+offers.addEventListener('keydown', event => {
+  const all = [...offers.children]
+  const at = all.indexOf(document.activeElement)
+  if (event.key === 'ArrowDown') all[at + 1]?.focus()
+  else if (event.key === 'ArrowUp') (all[at - 1] ?? pen).focus()
+  else return
+  event.preventDefault()
+})
+
+// Writing works wherever you are on the page.
+document.addEventListener('keydown', event => {
+  const isWriting = event.key.length === 1 && event.key !== ' ' || event.key === 'Backspace'
+  if (!isWriting || document.activeElement === pen || event.ctrlKey || event.metaKey || event.altKey) return
+  pen.setSelectionRange(pen.value.length, pen.value.length)
+  pen.focus()
+})
+
+// A mouse drags over the paper, not over the text box beneath it.
+let anchor
+paper.addEventListener('mousedown', event => {
+  if (event.button !== 0 || event.target.closest('button, a, #note')) return
+  event.preventDefault()
+  const to = placeAt(event)
+  pen.focus({ preventScroll: true })
+  if (event.detail === 1) {
+    anchor = event.shiftKey ? pen.selectionStart : to
+    pen.setSelectionRange(Math.min(anchor, to), Math.max(anchor, to))
+    return
+  }
+  const isWord = /[^\s()[\]{},;]/
+  const [from, end] = event.detail === 2
+    ? [pen.value.slice(0, to).match(/[^\s()[\]{},;]*$/).index, to + pen.value.slice(to).search(/[\s()[\]{},;]|$/)]
+    : [0, pen.value.length]
+  if (event.detail > 2 || isWord.test(pen.value.slice(from, end))) pen.setSelectionRange(from, end)
+})
+document.addEventListener('mousemove', event => {
+  if (anchor === undefined) return
+  const to = placeAt(event)
+  pen.setSelectionRange(Math.min(anchor, to), Math.max(anchor, to), to < anchor ? 'backward' : 'forward')
+})
+document.addEventListener('mouseup', () => { anchor = undefined })
+// A finger puts the pen at the end first, and then wherever it taps.
+let hadPen = false
+paper.addEventListener('pointerdown', event => { hadPen = document.activeElement === pen || event.pointerType === 'mouse' })
+paper.addEventListener('click', event => {
+  if (hadPen && event.pointerType === 'mouse' || event.target.closest('button, a, #note')) return
+  const to = hadPen ? placeAt(event) : pen.value.length
+  pen.focus({ preventScroll: true })
+  pen.setSelectionRange(to, to)
+  follow()
+})
+
+// Buttons leave the pen where it is.
+for (const place of [offers, rubber]) place.addEventListener('mousedown', event => event.preventDefault())
+
+function rub() {
+  const text = rubOut(pen.value, now)
+  const gone = pen.value.slice(text.length)
+  const kept = [...rubbed, (/\n$/.test(text) ? gone : gone.replace(/^[^\S\n]+/, '')).trimEnd()].filter(more => more.trim() !== '')
+  write(text, 'opened')
+  rubbed = kept
+  settle(0)
+}
+
+// Holding it down keeps on rubbing, as holding Backspace does.
+let holding
+const letGo = () => { clearInterval(holding); clearTimeout(holding) }
+rubber.addEventListener('pointerdown', () => {
+  letGo()
+  holding = setTimeout(() => { holding = setInterval(rub, 130) }, 450)
+})
+for (const event of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) rubber.addEventListener(event, letGo)
+rubber.addEventListener('contextmenu', event => event.preventDefault())
+rubber.addEventListener('click', rub)
+
+let wide = 0
+new ResizeObserver(() => {
+  if (paper.clientWidth === wide) return
+  wide = paper.clientWidth
+  measure()
+  drawnLetters.forEach(({ node }) => node?.remove())
+  drawnLetters = []
+  look('opened')
+}).observe(paper)
+window.visualViewport.addEventListener('resize', () => { if (document.activeElement === pen) follow() })
+
+$('name').append(...lettersOf('RARO').map(({ letter, at }) => draw('g', { transform: `translate(${at * 10.5} 0)` }, letterNode(letter))))
+pen.value = '1'
+pen.setSelectionRange(1, 1)
+if (hasKeys) pen.focus({ preventScroll: true })

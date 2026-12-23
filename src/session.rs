@@ -53,7 +53,7 @@ impl Session {
         match self.read(typed) {
             (_, Some(fault)) => Err(fault),
             (steps, None) if steps.is_empty() => Ok(None),
-            (steps, None) => self.run(&steps, u64::MAX, print, &mut |_, _, _| {}),
+            (steps, None) => self.run(&steps, u64::MAX, print, &mut |_, _, _, _| {}),
         }
     }
 

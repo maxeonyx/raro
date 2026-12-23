@@ -16,6 +16,10 @@ true
 2
 >>> { 1, 2 }
 ! A comma makes this a map, and in a map everything has a name.
+>>> 3 range
+{ 1: 1, 2: 2, 3: 3 }
+>>> 0 range
+{,}
 >>> { start: 5, end: 7 } range
 { 1: 5, 2: 6, 3: 7 }
 >>> 5 map { + 2 }

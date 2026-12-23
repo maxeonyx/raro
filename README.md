@@ -156,7 +156,7 @@ All of them:
 
 1. **A line is a running total.** Each thing you append acts on *everything before it*, and passes its answer on. There is no precedence, so there is none to remember.
 2. **An operator takes one thing on its right:** a number, some text, a name, or a bracket. If you want more over there, use `( )`: `5 + box.w` looks for the `w` in `5 + box`, so say `5 + (box.w)`. The operators are `+ - * / %`, `== != < > <= >=`, `.`, `as`, `map`, `each`, and `if`, which may take an `else` as well.
-3. **A function goes after its argument.** `n - 1 fib` is the `fib` of `n - 1`, and `9 sqrt sqrt` is the `sqrt` of the `sqrt` of 9. Three come with RARO: `sqrt`, `print`, and `range`, which counts: `{ start: 1, end: 5 } range`.
+3. **A function goes after its argument.** `n - 1 fib` is the `fib` of `n - 1`, and `9 sqrt sqrt` is the `sqrt` of the `sqrt` of 9. Three come with RARO: `sqrt`, `print`, and `range`, which counts: `5 range` is `{ 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 }`, and `{ start: 3, end: 5 } range` starts from 3.
 4. **`{ }` with a `:` or a `,` straight inside it is a map. Any other `{ }` is a function,** and its total starts out as its argument. `fn foo { + 2 }` is just `{ + 2 } as foo`.
 5. **`[ ]` is a set:** each thing once, in no order. `map` does a function to each thing and makes a set of the answers. `each` does it and gives you back what you had. From a map, they take `{ k, v }` pairs in order of `k`, and `map` makes a map with the same keys.
 6. **A new line carries on if it starts with an operator or a function's name. Otherwise it starts over.** So does the inside of a `{ }`: `{ + 2 }` adds to its argument, `{ 2 }` ignores it. `;` ends a line wherever you are, and forgets the total.
@@ -180,7 +180,7 @@ A file is a function too. Give it an argument:
 cargo run -- examples/add-five.raro 3
 ```
 
-`cargo test` runs every example in this README, the glossary, `examples/` and `tests/`. `node page/build.js` makes the browser page, `page/dist/index.html`, and then `node --test` tries its buttons.
+`cargo test` runs every example in this README, the glossary, `examples/` and `tests/`. `node page/build.js` makes the browser page, `page/dist/index.html`, and then `node --test` checks how it lays out your sums and what it offers next.
 
 If you're using Nix, the flake also defines a default package and standard Rust checks:
 

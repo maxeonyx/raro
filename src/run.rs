@@ -10,8 +10,8 @@ use crate::value::{Body, Builtin, Dice, Function, Key, Names, Number, TooBig, Va
 /// What a line has come to so far: nothing just after a `;`.
 pub type Total = Option<Value>;
 
-/// Told what each step came to.
-pub type Watch<'a> = dyn FnMut(&Step, &Result<Total, Fault>, &mut Dice) + 'a;
+/// Told of each step, whether it started over, and what it came to.
+pub type Watch<'a> = dyn FnMut(&Step, bool, &Result<Total, Fault>, &mut Dice) + 'a;
 
 /// How deep functions can wait on each other. A call that ends a function
 /// waits for nothing, so it can go round for as long as it likes.
@@ -61,9 +61,10 @@ impl<'a> Machine<'a> {
     ) -> Result<Total, Fault> {
         let mut total = Ok(start);
         for step in line {
+            let fresh = starts_over(step, names);
             let flow = self.step(step, total, names)?;
             total = self.settle(flow);
-            watch(step, &total, self.dice);
+            watch(step, fresh, &total, self.dice);
         }
         total
     }
@@ -400,17 +401,22 @@ impl<'a> Machine<'a> {
         }
     }
 
-    /// `{ start: 5, end: 7 } range` is `{ 1: 5, 2: 6, 3: 7 }`.
+    /// `3 range` is `{ 1: 1, 2: 2, 3: 3 }`, and `{ start: 5, end: 7 } range`
+    /// is `{ 1: 5, 2: 6, 3: 7 }`.
     fn range(&mut self, argument: &Value, span: &Span) -> Result<Value, Fault> {
         let end_at = |name: &str| match field(argument, &Key::Name(name.into()), span) {
             Ok(Value::Number(number)) => Some(number.get()),
             _ => None,
         };
-        let (Some(start), Some(end)) = (end_at("start"), end_at("end")) else {
+        let ends = match argument {
+            Value::Number(end) => (Some(1.0), Some(end.get())),
+            _ => (end_at("start"), end_at("end")),
+        };
+        let (Some(start), Some(end)) = ends else {
             return Err(Fault::wrong(
                 span.clone(),
-                "`range` wants to know where to start and end.",
-                "Like this: `{ start: 1, end: 5 } range`.",
+                "`range` wants to know where to stop.",
+                "Like this: `5 range`, or `{ start: 3, end: 5 } range`.",
             ));
         };
         let count = (end - start + 1.0).floor().max(0.0);

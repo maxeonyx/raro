@@ -144,8 +144,8 @@ fn readme_opening() {
 fn rarotests() {
     let files = files_in("tests", "rarotest");
     assert!(files.len() >= 9);
-    for file in files.iter().chain(&["page/lessons.rarotest".to_string()]) {
-        assert!(check(file, &examples(&read(file))) > 0);
+    for file in files {
+        assert!(check(&file, &examples(&read(&file))) > 0);
     }
 }
 

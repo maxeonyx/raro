@@ -6,7 +6,6 @@ use std::fmt::Write;
 
 use crate::fault::{Fault, Kind, Span};
 use crate::session::Session;
-use crate::value::Value;
 
 /// About a second on a slow phone.
 const PATIENCE: u64 = 400_000;
@@ -51,24 +50,26 @@ fn report(text: &str, seed: u32) -> String {
         &steps,
         PATIENCE,
         &mut |text| printed.borrow_mut().push(quote(text)),
-        &mut |step, total, dice| {
+        &mut |step, fresh, total, dice| {
             let (kind, value) = match total {
                 Ok(Some(value)) => (value.kind(), value.show(dice, LONGEST_SHOWN)),
                 Ok(None) => ("nothing", String::new()),
                 Err(_) => ("a fault", String::new()),
             };
             shown.push(format!(
-                r#"{{{},"kind":{},"value":{}}}"#,
+                r#"{{{},"fresh":{fresh},"kind":{},"value":{},"printed":[{}]}}"#,
                 places.json(&step.span),
                 quote(kind),
-                quote(&value)
+                quote(&value),
+                printed.take().join(",")
             ));
         },
     );
     // A fault stops everything after it, and those steps are still on the page.
     let stopped = steps[shown.len()..].iter().map(|step| {
         let place = places.json(&step.span);
-        format!(r#"{{{place},"kind":"a fault","value":""}}"#)
+        let printed = printed.take().join(",");
+        format!(r#"{{{place},"fresh":false,"kind":"a fault","value":"","printed":[{printed}]}}"#)
     });
     shown.extend(stopped);
     // What can't be read is the first thing to fix, unless it's still being written.
@@ -77,13 +78,15 @@ fn report(text: &str, seed: u32) -> String {
         (unread, fault) => unread.or(fault),
     };
     let names = session.names.iter().map(|(name, value)| {
-        let applies = matches!(value, Value::Function(_));
-        format!(r#"{{"name":{},"applies":{applies}}}"#, quote(name))
+        format!(
+            r#"{{"name":{},"kind":{}}}"#,
+            quote(name),
+            quote(value.kind())
+        )
     });
     format!(
-        r#"{{"steps":[{}],"printed":[{}],"names":[{}],"fault":{}}}"#,
+        r#"{{"steps":[{}],"names":[{}],"fault":{}}}"#,
         shown.join(","),
-        printed.borrow().join(","),
         names.collect::<Vec<_>>().join(","),
         match fault {
             Some(fault) => fault_json(&places, &fault),
