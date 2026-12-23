@@ -117,38 +117,19 @@ But, we can unpack the default argument to simulate multiple parameters:
 <function>
 ```
 
-### `[]` is an *un-ordered* set
-
-```python
->>> [ 1, 2, 3, 4, 5 ]
-[ 4, 2, 1, 3, 5 ]
-# Order is randomized in debug mode, to prevent the programmer from accidentally relying on it (via side-effects).
-```
+### `[]` is a list
 
 ```python
 # map built-in takes an anonymous function
 >>> [ 1, 2, 3, 4, 5 ] map { + 2 }
-[ 7, 4, 5, 6, 3 ]
+[ 3, 4, 5, 6, 7 ]
 ```
-
-We recognize that ordering is a commonly observable side effect of parallelism,
-and prevent the programmer from observing it. This reserves the ability to safely
-parallelize the `map` built-in.
-
-If ordering is needed, use a map with numeric keys:
 
 ```rust
->>> { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 } as ordered
-{ 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 }
-# map is shown sorted by its keys
-
-# `map` over an ordered set (a `struct`) provides { k, v } pair structs.
->>> ordered map { .v + 2 } # . is simply an operator on the previous expression, implicitly a struct.
-{ 1: 3, 2: 4, 3: 5, 4: 6, 5: 7 }
+# `map` over a map (a `struct`) provides { k, v } pair structs.
+>>> { a: 1, b: 2 } map { .v + 2 } # . is simply an operator on the previous expression, implicitly a struct.
+{ a: 3, b: 4 }
 ```
-
-Ordering is needed much less than you think when programming in a functional
-style.
 
 ## The rules
 
@@ -156,9 +137,9 @@ All of them:
 
 1. **A line is a running total.** Each thing you append acts on *everything before it*, and passes its answer on. There is no precedence, so there is none to remember.
 2. **An operator takes one thing on its right:** a number, some text, a name, or a bracket. If you want more over there, use `( )`: `5 + box.w` looks for the `w` in `5 + box`, so say `5 + (box.w)`. The operators are `+ - * / %`, `== != < > <= >=`, `.`, `as`, `map`, `each`, and `if`, which may take an `else` as well.
-3. **A function goes after its argument.** `n - 1 fib` is the `fib` of `n - 1`, and `9 sqrt sqrt` is the `sqrt` of the `sqrt` of 9. Three come with RARO: `sqrt`, `print`, and `range`, which counts: `5 range` is `{ 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 }`, and `{ start: 3, end: 5 } range` starts from 3.
+3. **A function goes after its argument.** `n - 1 fib` is the `fib` of `n - 1`, and `9 sqrt sqrt` is the `sqrt` of the `sqrt` of 9. Three come with RARO: `sqrt`, `print`, and `range`, which counts: `5 range` is `[ 1, 2, 3, 4, 5 ]`, and `{ start: 3, end: 5 } range` starts from 3.
 4. **`{ }` with a `:` or a `,` straight inside it is a map. Any other `{ }` is a function,** and its total starts out as its argument. `fn foo { + 2 }` is just `{ + 2 } as foo`.
-5. **`[ ]` is a set:** each thing once, in no order. `map` does a function to each thing and makes a set of the answers. `each` does it and gives you back what you had. From a map, they take `{ k, v }` pairs in order of `k`, and `map` makes a map with the same keys.
+5. **`[ ]` is a list:** it keeps what you put in it, in order. `map` does a function to each thing and makes a list of the answers. `each` does it and gives you back what you had. From a map, they take `{ k, v }` pairs in order of `k`, and `map` makes a map with the same keys.
 6. **A new line carries on if it starts with an operator or a function's name. Otherwise it starts over.** So does the inside of a `{ }`: `{ + 2 }` adds to its argument, `{ 2 }` ignores it. `;` ends a line wherever you are, and forgets the total.
 7. **`as` names the total and passes it on.** Names made inside `{ }` stay inside. Nothing you've already written changes its meaning: a function keeps the names it could see when you wrote it.
 8. **When something goes wrong, the rest of the line is skipped, up to a `try`,** which makes an `Error` of it. The steps after that skip the `Error`, and the next line gets its turn. If the line ends with no `try`, everything stops there.

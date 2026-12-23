@@ -8,7 +8,7 @@ import { add, offer, rubOut, takenOff, wordsIn } from './offers.js'
 
 const wasm = interpreter(readFileSync(new URL('../target/wasm32-unknown-unknown/release/raro.wasm', import.meta.url)))
 const run = text => {
-  const result = wasm(text, 7)
+  const result = wasm(text)
   return { ...result, steps: onePerPlace(result.steps) }
 }
 const layOut = (text, cols) => layout(text, stops(text, run(text).steps), cols)
@@ -65,7 +65,7 @@ test('each total starts a row, and what you do to it next comes after it', () =>
     ['[ 1, 2, 3 ] map { * 0 }', `
   [ 1, 2, 3 ]
     map { * 0 }
-= [ 0 ]`],
+= [ 0, 0, 0 ]`],
     ["5 > 3 if { 'yes' } else { 'no' }", `
   5 > 3
 = true if { 'yes' }
@@ -85,11 +85,11 @@ test('each total starts a row, and what you do to it next comes after it', () =>
   1 / 0 try
 = Error( Nothing
   divides by 0. )`],
-    ['14 range', `
-  14 range
-= { 1: 1, 2: 2, 3: 3,
-  4: 4, 5: 5, 6: 6, 7:
-  7, 8: 8, 9: 9, 10:
+    ['40 range', `
+  40 range
+= [ 1, 2, 3, 4, 5, 6,
+  7, 8, 9, 10, 11, 12,
+  13, 14, 15, 16, 17,
   …`],
   ]
   for (const [text, drawn] of pages) assert.equal(paper(text), drawn.replace(/^\n/, ''), text)
@@ -100,7 +100,7 @@ test('a letter never moves because of what is written after it', () => {
     '1 + 2 * 3 sqrt as x * x; x - 1.5',
     "5 > 3 if { 'yes' } else { 'no' } + '!'",
     "5 > 3 if { 'yes' } + 'e'",
-    '[ 1, 2, 3 ] map { + 2 } == [ 5, 4, 3 ] as same-again',
+    '[ 1, 2, 3 ] map { + 2 } == [ 3, 4, 5 ] as same-again',
     'fn fib { as n\n  n <= 1 if { n } else {\n  n - 1 fib + (n - 2 fib)\n} }\n10 fib as answer\nanswer + 1',
     "{ what: 'chips', who: 'Dave' } fn\"{who} ate {what}\" print",
   ]
@@ -151,7 +151,7 @@ test('whatever you tap, there is more to write and it works', () => {
 
 test('taking whatever is new meets every word there is', () => {
   const { seen } = walk((offers, text) => offers.findLast(idea => !text.includes(idea)) ?? offers[0], 60)
-  const all = 'as range second bracket set compare try fn text box each gossip fib'.split(' ')
+  const all = 'as range second bracket list compare try fn text box each gossip fib'.split(' ')
   assert.deepEqual(all.filter(word => !seen.has(word)), [])
 })
 
@@ -162,6 +162,7 @@ test('the offers follow what was just written', () => {
     ['1 + 2 * 3', 'sqrt'],
     ['3 as x', '* x'],
     ['3 as x + 4 as y', '* x'],
+    ['3 range map range', 'each print'],
     ['1 / 0', 'try'],
     ['fn foo', '{ + 2 }'],
     ['fn foo { + 2 }', '\n10 foo'],

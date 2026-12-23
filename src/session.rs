@@ -4,27 +4,17 @@ use crate::fault::Fault;
 use crate::parse::parse;
 use crate::run::{Machine, Total, Watch};
 use crate::step::Step;
-use crate::value::{Dice, Names, Value};
+use crate::value::Names;
 
+#[derive(Default)]
 pub struct Session {
     /// Like everything in RARO, this is only ever appended to.
     pub text: String,
-    pub dice: Dice,
     pub names: Names,
     total: Total,
 }
 
 impl Session {
-    /// `seed` decides the order sets come out in.
-    pub fn new(seed: u64) -> Session {
-        Session {
-            text: String::new(),
-            dice: Dice::new(seed),
-            names: Names::default(),
-            total: None,
-        }
-    }
-
     /// Reads `typed` as the next lines. The steps before a fault still come back.
     pub fn read(&mut self, typed: &str) -> (Vec<Step>, Option<Fault>) {
         let start = self.text.len();
@@ -42,7 +32,7 @@ impl Session {
         watch: &mut Watch,
     ) -> Result<Total, Fault> {
         let mut names = self.names.clone();
-        let mut machine = Machine::new(&mut self.dice, print, patience);
+        let mut machine = Machine::new(print, patience);
         self.total = machine.follow(steps, &mut names, self.total.clone(), watch)?;
         self.names = names;
         Ok(self.total.clone())
@@ -53,11 +43,7 @@ impl Session {
         match self.read(typed) {
             (_, Some(fault)) => Err(fault),
             (steps, None) if steps.is_empty() => Ok(None),
-            (steps, None) => self.run(&steps, u64::MAX, print, &mut |_, _, _, _| {}),
+            (steps, None) => self.run(&steps, u64::MAX, print, &mut |_, _, _| {}),
         }
-    }
-
-    pub fn show(&mut self, value: &Value) -> String {
-        value.show(&mut self.dice, usize::MAX - 1)
     }
 }

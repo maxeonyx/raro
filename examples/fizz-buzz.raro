@@ -1,6 +1,6 @@
 # FizzBuzz from 1 to 100
-{ start: 1, end: 100 } range map {
-  .v as n;
+100 range map {
+  as n;
   n % 15 == 0 if {
     'FizzBuzz'
   } else {
@@ -10,4 +10,4 @@
       n % 5 == 0 if { 'Buzz' } else { n }
     }
   }
-} each { .v print };
+} each print;

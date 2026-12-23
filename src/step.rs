@@ -53,7 +53,7 @@ pub enum Form {
     /// `( … )`
     Group(Line),
     /// `[ …, … ]`
-    Set(Vec<Line>),
+    List(Vec<Line>),
     /// `{ a: …, b }`
     Map(Vec<(Key, Line)>),
     /// `{ … }`

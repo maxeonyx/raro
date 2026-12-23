@@ -1,10 +1,10 @@
->>> # A set holds each thing once
->>> [ 1, 1, 2 ]
-[ 2, 1 ]
+>>> # A list keeps everything, in order
+>>> [ 2, 1, 1 ]
+[ 2, 1, 1 ]
 >>> [ 1, 2, 3 ] map { * 0 }
-[ 0 ]
+[ 0, 0, 0 ]
 >>> [ 3, 1, 2 ] == [ 1, 2, 3 ]
-true
+false
 >>> [ ]
 [ ]
 >>> # A : or a , makes a map
@@ -17,13 +17,13 @@ true
 >>> { 1, 2 }
 ! A comma makes this a map, and in a map everything has a name.
 >>> 3 range
-{ 1: 1, 2: 2, 3: 3 }
+[ 1, 2, 3 ]
 >>> 0 range
-{,}
+[ ]
 >>> { start: 5, end: 7 } range
-{ 1: 5, 2: 6, 3: 7 }
+[ 5, 6, 7 ]
 >>> 5 map { + 2 }
-! `map` goes through a set or a map, and this is a number.
+! `map` goes through a list or a map, and this is a number.
 >>> # map gives you the answers, and each gives you back what you had
 >>> { a: 1 } map { .v + 1 }
 { a: 2 }

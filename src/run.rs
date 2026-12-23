@@ -1,17 +1,18 @@
 //! Takes the steps one at a time, carrying one value along.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use crate::fault::{Fault, Kind, Span};
 use crate::step::{Act, Form, Line, Operator, Piece, Step, Thing};
-use crate::value::{Body, Builtin, Dice, Function, Key, Names, Number, TooBig, Value};
+use crate::value::{Body, Builtin, Function, Key, Names, Number, TooBig, Value};
 
 /// What a line has come to so far: nothing just after a `;`.
 pub type Total = Option<Value>;
 
 /// Told of each step, whether it started over, and what it came to.
-pub type Watch<'a> = dyn FnMut(&Step, bool, &Result<Total, Fault>, &mut Dice) + 'a;
+pub type Watch<'a> = dyn FnMut(&Step, bool, &Result<Total, Fault>) + 'a;
 
 /// How deep functions can wait on each other. A call that ends a function
 /// waits for nothing, so it can go round for as long as it likes.
@@ -24,7 +25,6 @@ const ONLY_SKETCHED: [&str; 12] = [
 ];
 
 pub struct Machine<'a> {
-    pub dice: &'a mut Dice,
     /// Where `print` goes.
     pub print: &'a mut dyn FnMut(&str),
     /// How much more work it may do.
@@ -42,9 +42,8 @@ enum Next {
 type Flow = Result<Next, Fault>;
 
 impl<'a> Machine<'a> {
-    pub fn new(dice: &'a mut Dice, print: &'a mut dyn FnMut(&str), patience: u64) -> Self {
+    pub fn new(print: &'a mut dyn FnMut(&str), patience: u64) -> Self {
         Machine {
-            dice,
             print,
             patience,
             waiting: 0,
@@ -64,7 +63,7 @@ impl<'a> Machine<'a> {
             let fresh = starts_over(step, names);
             let flow = self.step(step, total, names)?;
             total = self.settle(flow);
-            watch(step, fresh, &total, self.dice);
+            watch(step, fresh, &total);
         }
         total
     }
@@ -207,12 +206,12 @@ impl<'a> Machine<'a> {
                     .filter_map(|(key, answer)| Some((key?, answer)))
                     .collect(),
             ),
-            _ => Value::set(answers.into_iter().map(|(_, answer)| answer).collect()),
+            _ => Value::list(answers.into_iter().map(|(_, answer)| answer).collect()),
         }
         .map_err(|TooBig| too_big(span))
     }
 
-    /// The things in a set in any order, or in a map as `{ k, v }` pairs.
+    /// The things in a list, or in a map as `{ k, v }` pairs.
     fn items(
         &mut self,
         value: &Value,
@@ -221,10 +220,7 @@ impl<'a> Machine<'a> {
     ) -> Result<Vec<(Option<Key>, Value)>, Fault> {
         self.spend(value.size(), span)?;
         match value {
-            Value::Set(set) => {
-                let items = self.dice.shuffled(&set.items);
-                Ok(items.into_iter().map(|item| (None, item.clone())).collect())
-            }
+            Value::List(list) => Ok(list.items.iter().map(|item| (None, item.clone())).collect()),
             Value::Map(map) => map
                 .items
                 .iter()
@@ -238,7 +234,7 @@ impl<'a> Machine<'a> {
             other => Err(Fault::wrong(
                 span.clone(),
                 format!(
-                    "`{word}` goes through a set or a map, and this is {}.",
+                    "`{word}` goes through a list or a map, and this is {}.",
                     other.kind()
                 ),
                 format!("Like this: `[ 1, 2, 3 ] {word} {{ + 2 }}`."),
@@ -266,12 +262,9 @@ impl<'a> Machine<'a> {
                 return look_up(name, names).ok_or_else(|| unknown(name, names, span))
             }
             Form::Group(line) => return self.value(line, names, span),
-            Form::Set(lines) => {
-                let mut items = BTreeSet::new();
-                for line in lines {
-                    items.insert(self.value(line, names, span)?);
-                }
-                Value::set(items)
+            Form::List(lines) => {
+                let items = lines.iter().map(|line| self.value(line, names, span));
+                Value::list(items.collect::<Result<_, _>>()?)
             }
             Form::Map(entries) => {
                 let mut items = BTreeMap::new();
@@ -312,7 +305,7 @@ impl<'a> Machine<'a> {
                     let flow = self.steps(line, &mut names.clone(), start.clone());
                     let value = self.settle(flow)?.ok_or_else(|| gave_nothing(span))?;
                     self.spend(value.size(), span)?;
-                    text.push_str(&value.plain(self.dice));
+                    text.push_str(&value.plain());
                 }
             }
         }
@@ -379,7 +372,7 @@ impl<'a> Machine<'a> {
         match builtin {
             Builtin::Print => {
                 self.spend(argument.size(), span)?;
-                (self.print)(&argument.plain(self.dice));
+                (self.print)(&argument.plain());
                 Ok(argument)
             }
             Builtin::Sqrt => match argument {
@@ -401,8 +394,7 @@ impl<'a> Machine<'a> {
         }
     }
 
-    /// `3 range` is `{ 1: 1, 2: 2, 3: 3 }`, and `{ start: 5, end: 7 } range`
-    /// is `{ 1: 5, 2: 6, 3: 7 }`.
+    /// `3 range` is `[ 1, 2, 3 ]`, and `{ start: 5, end: 7 } range` is `[ 5, 6, 7 ]`.
     fn range(&mut self, argument: &Value, span: &Span) -> Result<Value, Fault> {
         let end_at = |name: &str| match field(argument, &Key::Name(name.into()), span) {
             Ok(Value::Number(number)) => Some(number.get()),
@@ -424,11 +416,8 @@ impl<'a> Machine<'a> {
             return Err(too_big(span));
         }
         self.spend(count as usize, span)?;
-        let mut items = BTreeMap::new();
-        for step in 0..count as u64 {
-            items.insert(Key::Number(step + 1), number_or(start + step as f64, span)?);
-        }
-        Value::map(items).map_err(|TooBig| too_big(span))
+        let items = (0..count as u64).map(|step| number_or(start + step as f64, span));
+        Value::list(items.collect::<Result<_, _>>()?).map_err(|TooBig| too_big(span))
     }
 
     fn spend(&mut self, work: usize, span: &Span) -> Result<(), Fault> {
@@ -537,20 +526,21 @@ fn field(value: &Value, key: &Key, span: &Span) -> Result<Value, Fault> {
 fn operate(operator: Operator, left: &Value, right: &Value, span: &Span) -> Result<Value, Fault> {
     use Operator::*;
     let truth = |truth| Ok(Value::Truth(truth));
+    let order = match (left, right) {
+        (Value::Number(left), Value::Number(right)) => left.partial_cmp(right),
+        (Value::Text(left), Value::Text(right)) => Some(left.cmp(right)),
+        _ => None,
+    };
+    match (operator, order) {
+        (Less, Some(order)) => return truth(order == Ordering::Less),
+        (More, Some(order)) => return truth(order == Ordering::Greater),
+        (AtMost, Some(order)) => return truth(order != Ordering::Greater),
+        (AtLeast, Some(order)) => return truth(order != Ordering::Less),
+        _ => {}
+    }
     match (operator, left, right) {
         (Equal, _, _) => truth(left == right),
         (Different, _, _) => truth(left != right),
-        (Less, Value::Number(_), Value::Number(_)) | (Less, Value::Text(_), Value::Text(_)) => {
-            truth(left < right)
-        }
-        (More, Value::Number(_), Value::Number(_)) | (More, Value::Text(_), Value::Text(_)) => {
-            truth(left > right)
-        }
-        (AtMost, Value::Number(_), Value::Number(_)) | (AtMost, Value::Text(_), Value::Text(_)) => {
-            truth(left <= right)
-        }
-        (AtLeast, Value::Number(_), Value::Number(_))
-        | (AtLeast, Value::Text(_), Value::Text(_)) => truth(left >= right),
         (Add, Value::Text(left), Value::Text(right)) => {
             Value::text(format!("{left}{right}")).map_err(|TooBig| too_big(span))
         }
@@ -592,7 +582,7 @@ fn operate(operator: Operator, left: &Value, right: &Value, span: &Span) -> Resu
                     "To put things in text, name them and use an f-string: `5 as n; f\"n is {n}\"`."
                         .to_string()
                 }
-                (Value::Set(_), _) => {
+                (Value::List(_), _) => {
                     format!("To do it to each thing inside: `map {{ {symbol} 2 }}`.")
                 }
                 _ => format!("`{symbol}` works on two numbers."),

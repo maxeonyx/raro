@@ -27,9 +27,9 @@ extern "C" fn room_for(length: usize) -> *mut u8 {
 
 /// Runs the text, and says how long the answer is.
 #[no_mangle]
-extern "C" fn run(seed: u32) -> usize {
+extern "C" fn run() -> usize {
     SHARED.with_borrow_mut(|shared| {
-        *shared = report(&String::from_utf8_lossy(shared), seed).into_bytes();
+        *shared = report(&String::from_utf8_lossy(shared)).into_bytes();
         shared.len()
     })
 }
@@ -39,8 +39,8 @@ extern "C" fn answer() -> *const u8 {
     SHARED.with_borrow(|shared| shared.as_ptr())
 }
 
-fn report(text: &str, seed: u32) -> String {
-    let mut session = Session::new(seed.into());
+fn report(text: &str) -> String {
+    let mut session = Session::default();
     let (steps, unread) = session.read(text);
 
     let places = Places::new(text);
@@ -50,9 +50,9 @@ fn report(text: &str, seed: u32) -> String {
         &steps,
         PATIENCE,
         &mut |text| printed.borrow_mut().push(quote(text)),
-        &mut |step, fresh, total, dice| {
+        &mut |step, fresh, total| {
             let (kind, value) = match total {
-                Ok(Some(value)) => (value.kind(), value.show(dice, LONGEST_SHOWN)),
+                Ok(Some(value)) => (value.kind(), value.show(LONGEST_SHOWN)),
                 Ok(None) => ("nothing", String::new()),
                 Err(_) => ("a fault", String::new()),
             };

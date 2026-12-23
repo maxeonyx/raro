@@ -1,7 +1,6 @@
 //! What a step can leave behind.
 
-use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::rc::Rc;
 
@@ -9,13 +8,12 @@ use crate::step::{Line, Piece};
 
 pub type Names = Rc<BTreeMap<Rc<str>, Value>>;
 
-/// Values have an order so that sets can hold them, whatever they are.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Number(Number),
     Truth(bool),
     Text(Rc<str>),
-    Set(Rc<Bulk<BTreeSet<Value>>>),
+    List(Rc<Bulk<Vec<Value>>>),
     Map(Rc<Bulk<BTreeMap<Key, Value>>>),
     Function(Function),
     /// What `try` makes of a fault.
@@ -23,7 +21,7 @@ pub enum Value {
 }
 
 /// Always finite, and never `-0`.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct Number(f64);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -32,7 +30,7 @@ pub enum Key {
     Name(Rc<str>),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Builtin {
     Sqrt,
     Print,
@@ -63,7 +61,7 @@ pub enum Body {
 
 /// Contents that know how much they hold and how deep they go. Without a limit
 /// on both, one short line could fill the memory or the stack.
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, PartialEq)]
 pub struct Bulk<T> {
     pub items: T,
     size: usize,
@@ -84,9 +82,9 @@ impl Value {
         Ok(Value::Text(text))
     }
 
-    pub fn set(items: BTreeSet<Value>) -> Result<Value, TooBig> {
+    pub fn list(items: Vec<Value>) -> Result<Value, TooBig> {
         let (size, depth) = measure(items.iter())?;
-        Ok(Value::Set(Rc::new(Bulk { items, size, depth })))
+        Ok(Value::List(Rc::new(Bulk { items, size, depth })))
     }
 
     pub fn map(items: BTreeMap<Key, Value>) -> Result<Value, TooBig> {
@@ -126,7 +124,7 @@ impl Value {
     pub fn size(&self) -> usize {
         match self {
             Value::Text(text) | Value::Error(text) => 1 + text.len(),
-            Value::Set(set) => set.size,
+            Value::List(list) => list.size,
             Value::Map(map) => map.size,
             Value::Number(_) | Value::Truth(_) | Value::Function(_) => 1,
         }
@@ -137,17 +135,17 @@ impl Value {
             Value::Number(_) => "a number",
             Value::Truth(_) => "true or false",
             Value::Text(_) => "some text",
-            Value::Set(_) => "a set",
+            Value::List(_) => "a list",
             Value::Map(_) => "a map",
             Value::Function(_) => "a function",
             Value::Error(_) => "an Error",
         }
     }
 
-    /// As it would be typed. Sets come out in a random order, on purpose.
-    pub fn show(&self, dice: &mut Dice, limit: usize) -> String {
+    /// As it would be typed, up to a number of bytes.
+    pub fn show(&self, limit: usize) -> String {
         let mut out = String::new();
-        self.write(&mut out, dice, limit);
+        self.write(&mut out, limit);
         if out.len() > limit {
             let end = (0..=limit).rev().find(|at| out.is_char_boundary(*at));
             out.truncate(end.unwrap_or(0));
@@ -157,14 +155,14 @@ impl Value {
     }
 
     /// Text as it is, and anything else as it would be typed.
-    pub fn plain(&self, dice: &mut Dice) -> String {
+    pub fn plain(&self) -> String {
         match self {
             Value::Text(text) => text.to_string(),
-            other => other.show(dice, usize::MAX - 1),
+            other => other.show(usize::MAX),
         }
     }
 
-    fn write(&self, out: &mut String, dice: &mut Dice, limit: usize) {
+    fn write(&self, out: &mut String, limit: usize) {
         match self {
             _ if out.len() > limit => {}
             Value::Number(number) => out.push_str(&number.to_string()),
@@ -172,17 +170,17 @@ impl Value {
             Value::Text(text) => write_quoted(out, text),
             Value::Function(_) => out.push_str("<function>"),
             Value::Error(message) => out.push_str(&format!("Error( {message} )")),
-            Value::Set(set) => {
+            Value::List(list) => {
                 let mut separator = "[ ";
-                for item in dice.shuffled(&set.items) {
+                for item in &list.items {
                     if out.len() > limit {
                         return;
                     }
                     out.push_str(separator);
-                    item.write(out, dice, limit);
+                    item.write(out, limit);
                     separator = ", ";
                 }
-                out.push_str(if set.items.is_empty() { "[ ]" } else { " ]" });
+                out.push_str(if list.items.is_empty() { "[ ]" } else { " ]" });
             }
             Value::Map(map) => {
                 let mut separator = "{ ";
@@ -192,7 +190,7 @@ impl Value {
                     }
                     out.push_str(separator);
                     out.push_str(&format!("{key}: "));
-                    value.write(out, dice, limit);
+                    value.write(out, limit);
                     separator = ", ";
                 }
                 out.push_str(if map.items.is_empty() { "{,}" } else { " }" });
@@ -215,7 +213,7 @@ fn measure<'a>(values: impl Iterator<Item = &'a Value>) -> Result<(usize, usize)
 
 fn depth_of(value: &Value) -> usize {
     match value {
-        Value::Set(set) => set.depth,
+        Value::List(list) => list.depth,
         Value::Map(map) => map.depth,
         Value::Function(Function::Written(function)) => function.depth,
         _ => 0,
@@ -244,20 +242,6 @@ impl Number {
 
     pub fn get(self) -> f64 {
         self.0
-    }
-}
-
-impl Eq for Number {}
-
-impl PartialOrd for Number {
-    fn partial_cmp(&self, other: &Number) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for Number {
-    fn cmp(&self, other: &Number) -> Ordering {
-        self.0.total_cmp(&other.0)
     }
 }
 
@@ -296,55 +280,12 @@ impl fmt::Display for Key {
 }
 
 /// Two functions are the same only when they are the very same one.
-impl Function {
-    fn identity(&self) -> Result<Builtin, *const Written> {
-        match self {
-            Function::Builtin(builtin) => Ok(*builtin),
-            Function::Written(written) => Err(Rc::as_ptr(written)),
-        }
-    }
-}
-
 impl PartialEq for Function {
     fn eq(&self, other: &Function) -> bool {
-        self.identity() == other.identity()
-    }
-}
-
-impl Eq for Function {}
-
-impl PartialOrd for Function {
-    fn partial_cmp(&self, other: &Function) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for Function {
-    fn cmp(&self, other: &Function) -> Ordering {
-        self.identity().cmp(&other.identity())
-    }
-}
-
-/// Where the random order of sets comes from (xorshift).
-pub struct Dice(u64);
-
-impl Dice {
-    pub fn new(seed: u64) -> Dice {
-        Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
-    }
-
-    fn roll(&mut self, sides: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        ((self.0 >> 32) as usize) % sides
-    }
-
-    pub fn shuffled<'a, T>(&mut self, items: &'a BTreeSet<T>) -> Vec<&'a T> {
-        let mut items: Vec<&T> = items.iter().collect();
-        for last in (1..items.len()).rev() {
-            items.swap(last, self.roll(last + 1));
+        match (self, other) {
+            (Function::Builtin(one), Function::Builtin(other)) => one == other,
+            (Function::Written(one), Function::Written(other)) => Rc::ptr_eq(one, other),
+            _ => false,
         }
-        items
     }
 }

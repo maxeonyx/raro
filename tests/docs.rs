@@ -3,7 +3,6 @@
 use std::fs;
 
 use raro::session::Session;
-use raro::value::Value;
 
 /// Something typed at a prompt, and the lines the document shows after it.
 #[derive(Debug)]
@@ -64,25 +63,14 @@ fn examples(text: &str) -> Vec<Example> {
 fn enter(session: &mut Session, typed: &str) -> Vec<String> {
     let mut shown = Vec::new();
     match session.enter(typed, &mut |text| shown.push(text.to_string())) {
-        Ok(Some(value)) => shown.push(session.show(&value)),
+        Ok(Some(value)) => shown.push(value.show(usize::MAX)),
         Ok(None) => {}
         Err(fault) => shown.push(format!("! {}\n{}", fault.message, fault.help)),
     }
     shown
 }
 
-fn value_of(text: &str) -> Option<Value> {
-    Session::new(1).enter(text, &mut |_| {}).ok().flatten()
-}
-
-fn sorted_words(text: &str) -> Vec<&str> {
-    let mut words: Vec<&str> = text.split([' ', ',']).collect();
-    words.sort();
-    words
-}
-
-/// `...` stands for anything, and a `!` line for either half of a fault. A set
-/// may come in any order, but it has to be the same set, with nothing repeated.
+/// `...` stands for anything, and a `!` line for either half of a fault.
 fn matches(expected: &str, actual: &str) -> bool {
     if let Some(expected) = expected.strip_prefix("! ") {
         return actual
@@ -93,14 +81,11 @@ fn matches(expected: &str, actual: &str) -> bool {
         return actual.starts_with(start) && actual.ends_with(end);
     }
     expected == actual
-        || expected.contains('[')
-            && sorted_words(expected) == sorted_words(actual)
-            && value_of(expected).is_some_and(|value| Some(value) == value_of(actual))
 }
 
 /// Runs the examples as one sitting, and returns how many there were.
 fn check(place: &str, examples: &[Example]) -> usize {
-    let mut session = Session::new(7);
+    let mut session = Session::default();
     for Example { typed, shown } in examples {
         let actual = enter(&mut session, typed);
         let same = actual.len() == shown.len()
@@ -122,7 +107,7 @@ fn readme() {
     let mut prompts = code_blocks(&read("README.md"));
     prompts.retain(|block| block.contains(">>>"));
     let prompts = prompts.concat();
-    assert!(check("README.md", &examples(&prompts)) >= 17);
+    assert!(check("README.md", &examples(&prompts)) >= 16);
 }
 
 /// `1 + 2 = 3`, then `+ 3 = 6`: the sums the README opens with.
@@ -157,7 +142,7 @@ fn glossary_table() {
         ("n - 1", "4"),
         ("n - 1 * 3", "12"),
         ("n > 3 if { 'big' } else { 'small' }", "\"big\""),
-        ("{ start: 1, end: 100 } range each { .v print }", "..."),
+        ("{ start: 1, end: 100 } range each print", "[ 1, 2, ..."),
         ("n * 2 as double", "10"),
         ("[ 1, 2, 3 ] map print", "[ 1, 2, 3 ]"),
         ("my-var", "1"),
@@ -175,7 +160,7 @@ fn glossary_table() {
     });
     assert_eq!(code.collect::<Vec<_>>(), answers.map(|(code, _)| code));
 
-    let mut session = Session::new(7);
+    let mut session = Session::default();
     let fib = read("examples/fib-rec.raro").replace("fib-rec", "fib");
     enter(&mut session, &format!("{fib}\n5 as n; 1 as my-var;"));
     for (typed, answer) in answers {
@@ -196,7 +181,7 @@ fn glossary_blocks() {
         let (_, answer) = block
             .split_once("# => ")
             .expect("the block says its answer");
-        let shown = enter(&mut Session::new(7), &block);
+        let shown = enter(&mut Session::default(), &block);
         assert!(
             shown.len() == 1 && matches(answer.trim(), &shown[0]),
             "{block}: {shown:?}"
@@ -207,7 +192,7 @@ fn glossary_blocks() {
 #[test]
 fn example_files() {
     let run = |name: &str, argument: &str| {
-        let mut session = Session::new(7);
+        let mut session = Session::default();
         enter(&mut session, argument);
         enter(&mut session, &read(&format!("examples/{name}.raro")))
     };
@@ -243,11 +228,4 @@ fn example_files() {
         8,
         "each example is run above"
     );
-}
-
-#[test]
-fn sets_come_in_different_orders() {
-    let mut session = Session::new(7);
-    let orders = (0..20).map(|_| enter(&mut session, "[ 1, 2, 3, 4, 5 ]").concat());
-    assert!(orders.collect::<std::collections::BTreeSet<_>>().len() > 5);
 }

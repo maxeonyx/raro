@@ -39,12 +39,10 @@ function place(element, { row, col, top = row * 2 }, squares) {
 // The interpreter
 
 const runWasm = interpreter(Uint8Array.from(atob($('wasm').textContent), c => c.charCodeAt(0)))
-/** One seed for a visit, so that a set only comes out in a new order when it is a new set. */
-const seed = crypto.getRandomValues(new Uint32Array(1))[0]
 
 function run(text) {
   try {
-    const result = runWasm(text, seed)
+    const result = runWasm(text)
     return { ...result, steps: onePerPlace(result.steps) }
   } catch (error) {
     // The browser gives a page only so much stack or memory, and some give less than others.

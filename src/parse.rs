@@ -389,7 +389,7 @@ impl Reader<'_> {
         let form = match self.rest().chars().next() {
             Some('{') => return self.curly(),
             Some('(') => Form::Group(self.nested(Self::group)?),
-            Some('[') => Form::Set(self.nested(Self::set)?),
+            Some('[') => Form::List(self.nested(Self::list)?),
             Some('\'' | '"') => Form::Literal(Value::Text(self.quoted()?.into())),
             _ if self.take("fn\"") => Form::TextFunction(self.nested(|r| r.pieces(start))?),
             _ if self.take("f\"") => Form::Text(self.nested(|r| r.pieces(start))?),
@@ -479,7 +479,7 @@ impl Reader<'_> {
         Ok(line)
     }
 
-    fn set(&mut self) -> Read<Vec<Line>> {
+    fn list(&mut self) -> Read<Vec<Line>> {
         let start = self.at;
         self.take("[");
         let mut items = Vec::new();
@@ -547,7 +547,7 @@ impl Reader<'_> {
         self.wrong(
             start,
             "A comma makes this a map, and in a map everything has a name.",
-            "Like this: `{ a: 1, b: 2 }`. For things with no names, use a set: `[ 1, 2 ]`.",
+            "Like this: `{ a: 1, b: 2 }`. For things with no names, use a list: `[ 1, 2 ]`.",
         )
     }
 

@@ -28,10 +28,10 @@ export function takenOff(before, after) {
 /** Everything there is to meet, in order, and how to tell that somebody has. */
 const WORDS = {
   as: /\bas\b/,
-  range: /\brange\b/,
+  range: /(?<!map )\brange\b/,
   second: /\bas y\b/,
   bracket: /\{ [-+*/]/,
-  set: /\[/,
+  list: /\[/,
   each: /\beach\b/,
   compare: /[<>]|==/,
   try: /\btry\b/,
@@ -50,7 +50,7 @@ const FIB = `fn fib { as n
 const NEW_NAMES = {
   'a number': ['x', 'y', 'z'],
   'some text': ['word', 'reply'],
-  'a set': ['them', 'those'],
+  'a list': ['them', 'those'],
   'a map': ['it', 'that'],
   'true or false': ['ok', 'sure'],
   'a function': ['trick', 'knack'],
@@ -81,7 +81,6 @@ function places(text, { steps, names, fault }, seen) {
   const others = numbers.filter(name => name !== naming)
   const newName = NEW_NAMES[kind]?.find(name => !names.some(taken => taken.name === name))
   const asName = naming === undefined && newName !== undefined ? [`as ${newName}`] : []
-  const list = kind === 'a map' && /^\{ \d/.test(last.value)
 
   if (fault?.unfinished) return [finish(last, fault, { functions, numbers })]
   if (fault) return [['try']]
@@ -90,7 +89,7 @@ function places(text, { steps, names, fault }, seen) {
 
   const number = kind === 'a number' ? Number(last.value) : NaN
   const starts = {
-    set: ['[ 1, 2, 3 ]'],
+    list: ['[ 1, 2, 3 ]'],
     fn: ['fn double { * 2 }'],
     text: numbers.slice(0, 1).map(name => `f"{${name}} blind mice"`),
     box: [numbers.length > 1 ? `{ ${numbers.slice(0, 2).join(', ')} }` : '{ h: 3, w: 4 }'],
@@ -104,7 +103,7 @@ function places(text, { steps, names, fault }, seen) {
     bracket: Number.isFinite(number) ? ['{ * 2 }'] : [],
     compare: Number.isFinite(number) ? [others.length > 0 ? `> ${others[0]}` : '> 5'] : [],
     try: Number.isFinite(number) ? ['/ 0'] : [],
-    each: kind === 'a set' ? ['each print'] : list ? ['each { .v print }'] : [],
+    each: kind === 'a list' ? ['each print'] : [],
   }
   // A sum just begun to meet a word meets it before another one is begun.
   const isMeeting = Boolean(last?.fresh) && Object.entries(starts).some(([word, [start]]) => !seen.has(word) && start !== undefined && sum.startsWith(start))
@@ -147,23 +146,23 @@ function places(text, { steps, names, fault }, seen) {
 
   if (kind === 'true or false') return [["if { 'yes' } else { 'no' }"], [...fresh(['== false']), ...asName], unmet]
 
-  if (kind === 'a set') {
-    const items = (last.value.match(/-?\d+(\.\d+)?/g) ?? []).map(Number).sort((a, b) => b - a)
-    const isTidy = items.every(item => String(item).length < 6)
-    const backwards = isTidy && items.length > 1 && items.length < 6 ? [`== [ ${items.join(', ')} ]`] : []
-    const maps = [...functions.map(name => `map ${name}`), 'map { * 2 }', 'map { + 1 }', ...(items.every(item => item === 1 || isSquare(item)) ? ['map sqrt'] : []), 'map { + 2 }', 'map { - 1 }']
-    return [fresh(maps), [...fresh(backwards), ...asName], [...unmet, anew]]
+  if (kind === 'a list') {
+    const items = (last.value.match(/-?\d+(\.\d+)?/g) ?? []).map(Number)
+    const isShort = items.every(item => item > 0) && items.reduce((a, b) => a + b, 0) <= 15
+    const stairs = isShort && items.length > 1 ? ['map range'] : []
+    const maps = [...functions.map(name => `map ${name}`), 'map { * 2 }', 'map { + 1 }', ...(items.every(item => item === 1 || isSquare(item)) ? ['map sqrt'] : []), 'map { + 2 }', 'map { - 1 }', 'each print']
+    return [fresh(maps), [...fresh(stairs), ...asName], [...unmet, anew]]
   }
 
   if (kind === 'a map') {
     const keys = [...last.value.matchAll(/(?:^\{|,) ([\p{L}_][\p{L}\d_-]*|\d+): /gu)].map(([, key]) => key)
     const unpack = `{ as { ${keys.join(', ')} }; ${keys.slice(0, 2).join(' * ')} }`
     const gossip = keys.length === 2 && last.value.includes('"') ? [`fn"{${keys[1]}} ate {${keys[0]}}"`] : []
-    const isNew = !list && !seen.has(gossip.length > 0 ? 'gossip' : 'box')
-    const whole = [...gossip, unpack]
+    const isNew = !seen.has(gossip.length > 0 ? 'gossip' : 'box')
+    const whole = /^\{ \d/.test(last.value) ? [] : [...gossip, unpack]
     return [
-      list ? fresh(['map { .v * 2 }', 'map { .v + 1 }', 'map { .v > 5 }']) : isNew ? [] : whole,
-      [`.${list ? keys.at(-1) : keys[0]}`],
+      isNew ? [] : whole,
+      [`.${keys[0]}`],
       [...(isNew ? whole : []), ...unmet, ...asName],
     ]
   }

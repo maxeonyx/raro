@@ -12,10 +12,9 @@ const FOLD = 4
 
 const KEEPS_ITS_TOTAL = /^(as|each|try|fn)\b|^print$/
 
-/** The words of a value, in an order that doesn't depend on how it was written. */
+/** The words of a value, whichever quotes and spaces it was written with. */
 function words(text) {
-  const all = text.replace(/["']/g, "'").split(/[\s,]+/).filter(word => word !== '')
-  return (text.startsWith('[') ? all.sort() : all).join(' ')
+  return text.replace(/["']/g, "'").split(/[\s,]+/).filter(word => word !== '').join(' ')
 }
 
 /** Plain sums the way school does them: `*` and `/` before `+` and `-`. */

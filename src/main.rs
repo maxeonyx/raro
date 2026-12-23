@@ -1,4 +1,3 @@
-use std::hash::{BuildHasher, RandomState};
 use std::io::{self, Write};
 use std::process::ExitCode;
 use std::{env, fs, process, thread};
@@ -61,27 +60,23 @@ fn say(text: &str) {
     }
 }
 
-fn new_session() -> Session {
-    Session::new(RandomState::new().hash_one("dice"))
-}
-
 fn run_file(file: &str, value: Option<&str>) -> Result<(), String> {
     let program =
         fs::read_to_string(file).map_err(|error| format!("Can't read {file}: {error}"))?;
-    let mut session = new_session();
+    let mut session = Session::default();
     let mut answer = None;
     for text in value.into_iter().chain([program.as_str()]) {
         let result = session.enter(text, &mut say);
         answer = result.map_err(|fault| fault.explain(&session.text))?;
     }
     if let Some(value) = answer {
-        say(&session.show(&value));
+        say(&value.show(usize::MAX));
     }
     Ok(())
 }
 
 fn prompt() -> io::Result<()> {
-    let mut session = new_session();
+    let mut session = Session::default();
     let mut typed = String::new();
     loop {
         print!("{}", if typed.is_empty() { ">>> " } else { "... " });
@@ -96,7 +91,7 @@ fn prompt() -> io::Result<()> {
         match result {
             Err(fault) if fault.kind == Kind::Unfinished && !gave_up => continue,
             Err(fault) => say(&fault.explain(&session.text)),
-            Ok(Some(value)) => say(&session.show(&value)),
+            Ok(Some(value)) => say(&value.show(usize::MAX)),
             Ok(None) => {}
         }
         if ended {
