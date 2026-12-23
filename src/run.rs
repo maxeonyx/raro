@@ -150,7 +150,7 @@ impl<'a> Machine<'a> {
                         return Err(Fault::wrong(
                             span.clone(),
                             format!("`if` wants true or false before it, not {}.", before.kind()),
-                            "Ask a question first: `n > 3 if { 'big' }`.",
+                            "It goes after a question: `n > 3 if { 'big' }`.",
                         ))
                     }
                 };
@@ -389,7 +389,7 @@ impl<'a> Machine<'a> {
                 Value::Number(number) => Err(Fault::wrong(
                     span.clone(),
                     format!("{number} has no square root that RARO knows."),
-                    "It works from 0 up: `9 sqrt`.",
+                    "It works from 0 up. Append `try` to carry on with an Error.",
                 )),
                 other => Err(Fault::wrong(
                     span.clone(),
@@ -501,7 +501,7 @@ fn unknown(name: &str, names: &Names, span: &Span) -> Fault {
     Fault::wrong(
         span.clone(),
         format!("Nothing is called `{name}` yet."),
-        format!("Name something first: `5 as {name}`. For text, use quotes: `'{name}'`."),
+        format!("A name works once you've written it: `5 as {name}; {name}`. For text, use quotes: `'{name}'`."),
     )
 }
 
@@ -524,9 +524,9 @@ fn field(value: &Value, key: &Key, span: &Span) -> Result<Value, Fault> {
             span.clone(),
             format!("There's no `{key}` in this map."),
             match keys.is_empty() {
-                true => "It's empty.".to_string(),
+                true => "It's empty. Append `try` to carry on with an Error.".to_string(),
                 false => format!(
-                    "It has {}. Or append `try`, to carry on with an Error.",
+                    "It has {}. Or append `try` to carry on with an Error.",
                     keys.join(", ")
                 ),
             },
@@ -558,7 +558,7 @@ fn operate(operator: Operator, left: &Value, right: &Value, span: &Span) -> Resu
             Err(Fault::wrong(
                 span.clone(),
                 "Nothing divides by 0.",
-                "Not even here. Divide by something else.",
+                "Not even here. Append `try` to carry on with an Error.",
             ))
         }
         (Add, Value::Number(left), Value::Number(right)) => {
@@ -625,11 +625,10 @@ fn side_by_side(before: &Value, after: &Value, span: &Span) -> Fault {
             )
         }
         _ if matches!(before, Value::Function(_)) => {
-            "A function goes after its argument: `9 sqrt`. To start again, put a `;` before it."
+            "A function goes after its argument: `9 sqrt`. A `;` or a new line starts again."
                 .to_string()
         }
-        _ => "Put an operator between them, like `+`. To start again, put a `;` before it."
-            .to_string(),
+        _ => "An operator joins them, like `+`. A `;` or a new line starts again.".to_string(),
     };
     Fault::wrong(
         span.clone(),
@@ -654,6 +653,6 @@ fn too_big(span: &Span) -> Fault {
     Fault::wrong(
         span.clone(),
         "The answer is too big for RARO to hold.",
-        "Try something smaller.",
+        "Append `try` to carry on with an Error.",
     )
 }

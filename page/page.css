@@ -6,7 +6,7 @@
   --on-cover: #3a2b00;
   --tape: #1d2f66;
   --paper: #fdfdf9;
-  --line: #c3dcec;
+  --line: #cbe0ee;
   --margin: #ec8f8f;
   --pencil: #2b2e35;
   --faint: #6c727b;
@@ -23,7 +23,7 @@ svg { display: block; overflow: visible; fill: none; stroke: currentColor; strok
 /* The cover */
 
 .cover { background: var(--cover); color: var(--on-cover); padding: 18px 16px 14px; border-left: 12px solid var(--tape); }
-.label { position: relative; background: var(--paper); color: var(--tape); padding: 8px 14px 14px; outline: 1.5px solid var(--tape); outline-offset: -5px; max-width: 420px; }
+.label { position: relative; background: var(--paper); color: var(--tape); padding: 8px 14px 14px; outline: 1.5px solid var(--tape); outline-offset: -5px; max-width: 420px; border-radius: 2px; box-shadow: 0 1px 2px rgb(58 43 0 / .35); }
 .label > :not(.code) { display: flex; align-items: flex-end; border-bottom: 1px solid var(--line); margin: 0 6px; font-weight: 400; }
 .label span { font-size: 14px; line-height: 1.2; width: 54px; flex: none; }
 .label h1 svg { height: 40px; stroke-width: 1.7; margin-bottom: -6px; color: var(--pencil); }
@@ -103,16 +103,16 @@ main {
 @media (min-width: 900px) {
   :root { --square: 22px; }
   body { display: grid; grid-template-columns: 430px 1fr; }
-  .cover { position: sticky; top: 0; height: 100vh; padding: 15vh 26px 28px; border-left: 0; border-right: 26px solid var(--tape); display: flex; flex-direction: column; }
-  .label { padding: 16px 14px 22px; }
-  .label h1 svg { height: 60px; margin-bottom: -9px; }
-  .label p { padding-top: 14px; font-size: 19px; }
+  .cover { position: sticky; top: 0; height: 100vh; padding: 13vh 26px 28px; border-left: 0; border-right: 26px solid var(--tape); display: flex; flex-direction: column; }
+  .label { padding: 38px 18px 34px; }
+  .label h1 svg { height: 78px; margin-bottom: -12px; }
+  .label p { padding-top: 26px; font-size: 19px; }
   .motto { font-size: 22px; padding-top: 22px; }
   .more { margin-top: auto; font-size: 18px; }
   main { border-left: 0; }
   #rubber { right: 28px; bottom: 24px; width: 88px; height: 58px; }
 }
-@media (min-width: 900px) and (max-width: 1100px) { :root { --square: 18px; } body { grid-template-columns: 330px 1fr; } .cover { padding-inline: 12px; } .label p { font-size: 17px; } .label span { width: 46px; } }
+@media (min-width: 900px) and (max-width: 1100px) { :root { --square: 18px; } body { grid-template-columns: 330px 1fr; } .cover { padding-inline: 12px; } .label p { font-size: 17px; } .label { padding-inline: 10px; } .label span { width: 46px; } }
 @media (min-width: 1500px) { :root { --square: 26px; } body { grid-template-columns: 460px 1fr; } .cover { padding-inline: 48px; } }
 @media (hover: hover) {
   .offer:hover { color: var(--pencil); }

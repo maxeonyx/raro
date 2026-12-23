@@ -25,7 +25,8 @@ let cols = 22
 
 function measure() {
   square = parseFloat(getComputedStyle(pen).lineHeight) / 2
-  cols = Math.floor(paper.clientWidth / square) - MARGIN
+  // However narrow the page is, there has to be room to write a word.
+  cols = Math.max(Math.floor(paper.clientWidth / square) - MARGIN, 12)
   $('scale').setAttribute('transform', `scale(${square / UNIT})`)
 }
 
@@ -129,7 +130,7 @@ function drawTotals({ totals }, delay) {
   const old = drawnTotals
   drawnTotals = totals.map((total, i) => {
     const same = old[i]
-    const key = JSON.stringify([total.kind, total.lines, total.isFolded])
+    const key = JSON.stringify([total.kind, total.lines, total.isFolded, total.isMarked])
     const place = `${total.at} ${total.row}`
     const isNew = same?.kind !== total.kind || same.at !== total.at
     let node = same?.key === key ? same.node : undefined

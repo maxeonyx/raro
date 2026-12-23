@@ -120,7 +120,7 @@ export const reachedIn = steps => steps.findLast(step => step.kind !== 'a fault'
  */
 export function withStale(steps, known, carried) {
   const reached = reachedIn(steps)
-  const stale = carried.filter(stop => stop.at > reached).map(stop => ({ ...stop, isMarked: false, isStale: true }))
+  const stale = carried.filter(stop => stop.at > reached).map(stop => ({ ...stop, isStale: true }))
   return [...known.filter(stop => stop.at <= reached), ...stale]
 }
 

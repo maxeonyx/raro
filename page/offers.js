@@ -65,6 +65,8 @@ function places(text, { steps, names, fault }, seen) {
   const written = last === undefined ? '' : text.slice(last.start, last.end)
   const sum = text.slice(steps.findLast(step => step.fresh)?.start ?? 0)
   const fresh = ideas => ideas.filter(idea => !sum.includes(idea))
+  /** The same start twice is enough, for somebody who won't take what it's there for. */
+  const notTwice = ideas => ideas.filter(idea => text.split(idea).length < 3)
   const named = kind => names.filter(name => name.kind === kind).map(({ name }) => name)
   const functions = named('a function').reverse()
   const numbers = named('a number')
@@ -103,7 +105,7 @@ function places(text, { steps, names, fault }, seen) {
   const anew = '\n10'
   const unmet = Object.keys(WORDS)
     .filter(word => !seen.has(word) && !(isMeeting && word in starts))
-    .flatMap(word => [...(isBlank ? [] : goesOn[word] ?? []), ...(starts[word] ?? []).map(start => (isBlank ? start : `\n${start}`))])
+    .flatMap(word => [...(isBlank ? [] : goesOn[word] ?? []), ...notTwice(starts[word] ?? []).map(start => (isBlank ? start : `\n${start}`))])
 
   if (kind === 'nothing') {
     const values = names.filter(name => name.kind !== 'a function').map(({ name }) => name)
@@ -114,11 +116,14 @@ function places(text, { steps, names, fault }, seen) {
     const sums = fresh(SUMS).concat('+ 1', '* 2').filter(idea => idea[0] !== written[0])
     const unused = functions.filter(name => text.split(name).length === 2)
     const other = others.at(-1) ?? naming
+    // Somebody who only takes the first is shown something new before long.
+    const isEnough = SUMS.length - fresh(SUMS).length >= 4
     return [
       [
         ...(naming !== undefined ? [`* ${other}`] : []),
         ...unused,
         ...(isSquare(number) && !/\bsqrt$/.test(sum) ? ['sqrt'] : []),
+        ...(isEnough ? unmet : []),
         ...sums,
       ],
       [
@@ -138,21 +143,22 @@ function places(text, { steps, names, fault }, seen) {
 
   if (kind === 'a set') {
     const items = (last.value.match(/-?\d+(\.\d+)?/g) ?? []).map(Number).sort((a, b) => b - a)
-    const backwards = items.length > 1 && items.length < 6 ? [`== [ ${items.join(', ')} ]`] : []
-    const maps = [...functions.map(name => `map ${name}`), 'map { * 2 }', 'map { + 1 }', 'map sqrt', 'map { + 2 }', 'map { - 1 }']
+    const isTidy = items.every(item => String(item).length < 6)
+    const backwards = isTidy && items.length > 1 && items.length < 6 ? [`== [ ${items.join(', ')} ]`] : []
+    const maps = [...functions.map(name => `map ${name}`), 'map { * 2 }', 'map { + 1 }', ...(items.every(item => item === 1 || isSquare(item)) ? ['map sqrt'] : []), 'map { + 2 }', 'map { - 1 }']
     return [fresh(maps), [...fresh(backwards), ...asName], [...unmet, anew]]
   }
 
   if (kind === 'a map') {
     const keys = [...last.value.matchAll(/(?:^\{|,) ([\p{L}_][\p{L}\d_-]*|\d+): /gu)].map(([, key]) => key)
-    const whole = [
-      `{ as { ${keys.join(', ')} }; ${keys.slice(0, 2).join(' * ')} }`,
-      ...(keys.length === 2 ? [`fn"{${keys[1]}} ate {${keys[0]}}"`] : []),
-    ]
+    const unpack = `{ as { ${keys.join(', ')} }; ${keys.slice(0, 2).join(' * ')} }`
+    const gossip = keys.length === 2 && last.value.includes('"') ? [`fn"{${keys[1]}} ate {${keys[0]}}"`] : []
+    const isNew = !list && !seen.has(gossip.length > 0 ? 'gossip' : 'box')
+    const whole = [...gossip, unpack]
     return [
-      list ? fresh(['map { .v * 2 }', 'map { .v + 1 }', 'map { .v > 5 }']) : whole,
+      list ? fresh(['map { .v * 2 }', 'map { .v + 1 }', 'map { .v > 5 }']) : isNew ? [] : whole,
       [`.${list ? keys.at(-1) : keys[0]}`],
-      [...unmet, ...asName],
+      [...(isNew ? whole : []), ...unmet, ...asName],
     ]
   }
 

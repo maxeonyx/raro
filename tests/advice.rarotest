@@ -1,6 +1,6 @@
 >>> # What people try first, and what to tell them
 >>> print 'hello'
-! A function goes after its argument: `9 sqrt`. To start again, put a `;` before it.
+! A function goes after its argument: `9 sqrt`. A `;` or a new line starts again.
 >>> 5 > 3 if
 ! Give it a function, like `if { 'yes' }`.
 >>> { a: 1 b: 2 }
