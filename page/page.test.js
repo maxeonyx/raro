@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { strokesOf } from './hand.js'
 import { interpreter } from './interpreter.js'
-import { carry, layout, onePerPlace, stops, withStale } from './layout.js'
-import { add, offer, rubOut, wordsIn } from './offers.js'
+import { carry, layout, onePerPlace, pointedAt, stops, withStale } from './layout.js'
+import { add, offer, rubOut, takenOff, wordsIn } from './offers.js'
 
 const wasm = interpreter(readFileSync(new URL('../target/wasm32-unknown-unknown/release/raro.wasm', import.meta.url)))
 const run = text => {
@@ -209,6 +209,24 @@ test('the rubber takes one thing at a time', () => {
     ['1', ''],
   ]
   for (const [text, left] of times) assert.equal(rubOut(text, run(text)), left, text)
+})
+
+test('whatever the rubber took is offered back, however much it was', () => {
+  for (const text of ['1 + 2 * 3 sqrt', '1 + 2\n* 3  \n\n4 + 4', 'fn half {\n  / 2\n}\n10 half', '5 # five six']) {
+    const now = run(text)
+    for (let left = text; left !== '';) {
+      left = rubOut(left, now)
+      assert.ok(text.startsWith(left), left)
+      const rubbed = takenOff(text, left)
+      assert.ok(rubbed.trim() === '' || offer(left, run(left), run, { rubbed }).includes(rubbed), `${rubbed} after ${left}`)
+    }
+  }
+})
+
+test('the pen goes where you point, and below the writing is the end of it', () => {
+  const { pens } = layOut('1 + 2 * 3', 22)
+  const times = [[0, 3, 1], [0, 20, 5], [1, 4, 6], [2, 2, 9], [9, 0, 9]]
+  for (const [row, col, at] of times) assert.equal(pointedAt(pens, row, col), at, `${row} ${col}`)
 })
 
 test('the hand can write every letter on a keyboard', () => {

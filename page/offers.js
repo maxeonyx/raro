@@ -16,7 +16,13 @@ export function rubOut(text, { steps }) {
   const last = steps.filter(step => step.start < written.length).at(-1)
   const unread = written.slice(last?.end ?? 0)
   const kept = unread.trim() === '' ? text.slice(0, last?.start ?? 0) : text.slice(0, last?.end ?? 0) + unread.replace(/\S+$/, '')
-  return /\n\s*$/.test(kept) ? kept.replace(/\s*$/, '\n') : kept.trimEnd()
+  return /\n\s*$/.test(kept) ? kept.replace(/\n\s*$/, '\n') : kept.trimEnd()
+}
+
+/** What a press of the rubber took off, as you'd write it again. */
+export function takenOff(before, after) {
+  const gone = before.slice(after.length).trimEnd()
+  return after === '' || /\n$/.test(after) ? gone : gone.replace(/^[^\S\n]+/, '')
 }
 
 /** Everything there is to meet, in order, and how to tell that somebody has. */
@@ -192,9 +198,10 @@ const LONG_ENOUGH = 100
 
 /**
  * Up to three things to write next, one for each place on the paper. `rubbed` is
- * what was last rubbed out there. Each is tried first, so only `/ 0` goes wrong.
+ * what was last rubbed out there: it comes first, or last when the page is empty
+ * and you may be starting afresh. The others are tried, so only `/ 0` goes wrong.
  */
-export function offer(text, now, run, { seen = new Set(), rubbed = [] } = {}) {
+export function offer(text, now, run, { seen = new Set(), rubbed = '' } = {}) {
   const started = performance.now()
   const works = idea => {
     if (idea === '/ 0') return true
@@ -202,10 +209,11 @@ export function offer(text, now, run, { seen = new Set(), rubbed = [] } = {}) {
     const { fault } = run(add(text, idea, now))
     return fault === null || fault.unfinished
   }
-  const offers = [...rubbed.slice(-1)]
+  const offers = []
   for (const ideas of places(text, now, seen)) {
-    const idea = ideas.find(idea => !offers.includes(idea) && works(idea))
+    const idea = ideas.find(idea => idea !== rubbed && !offers.includes(idea) && works(idea))
     if (idea !== undefined) offers.push(idea)
   }
-  return offers.slice(0, 3)
+  if (rubbed === '') return offers
+  return text === '' ? [...offers.slice(0, 2), rubbed] : [rubbed, ...offers.slice(0, 2)]
 }

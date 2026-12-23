@@ -139,6 +139,19 @@ function wrap(text, width) {
   return lines
 }
 
+/** The place in the text nearest to a point on the paper. */
+export function nearest(pens, row, col) {
+  let best = { far: Infinity, at: 0 }
+  pens.forEach((pen, at) => {
+    const far = Math.abs(pen.row - row) * 1000 + Math.abs(pen.col - col)
+    if (far < best.far) best = { far, at }
+  })
+  return best.at
+}
+
+/** The same, but anywhere below the writing is the end of it. */
+export const pointedAt = (pens, row, col) => (row > pens.at(-1).row + 0.5 ? pens.length - 1 : nearest(pens, row, col))
+
 const segmenter = new Intl.Segmenter()
 /** What a reader would call letters: an emoji is one, however it's stored. */
 export function lettersOf(text) {
